@@ -390,7 +390,7 @@
 
   // 레슨 기록 한 줄 (누르면 그 회차 자료가 펼쳐짐)
   function logRow(r, src) {
-      if (r.isBreak) return '<div class="break-row">휴강</div>';
+      if (r.isBreak) return '<div class="break-row">' + (r.dateLabel ? '<span class="bdate">' + esc(r.dateLabel) + '</span>' : '') + '<span>휴강</span></div>';
       // 납부 완료 묶음은 색(주황·초록·파랑 순환), 납부 전 묶음은 회색 점선
       var tone = r.trial ? 'trial' : (r.block === undefined ? 'none' : (r.paid ? 'b' + (r.block % 3) : 'unpaid'));
       var tag = r.trial ? '<span class="pos trial">시범</span>' :
@@ -514,6 +514,15 @@
       .filter(Boolean).join(' · ');
   }
 
+  // 출석 / 휴강 버튼. 출석 완료면 출석만, 휴강이면 휴강(누르면 취소)만
+  function attendButtons(s, busy) {
+    if (busy) return '<button type="button" class="attend" disabled>처리 중…</button>';
+    if (s.attended) return '<button type="button" class="attend on" disabled aria-pressed="true">출석 완료</button>';
+    if (s.breakToday) return '<button type="button" class="attend skip on" data-act="skip" data-key="' + esc(s.key) + '" aria-pressed="true" aria-label="휴강 취소">휴강</button>';
+    return '<div class="attend-pair"><button type="button" class="attend skip" data-act="skip" data-key="' + esc(s.key) + '">휴강</button>' +
+      '<button type="button" class="attend" data-act="attend" data-key="' + esc(s.key) + '">출석</button></div>';
+  }
+
   function teacherCard(s) {
     if (s.error) {
       return '<section class="card"><b>' + esc(s.name) + '</b><p class="empty">시트를 읽지 못했어요: ' + esc(s.error) + '</p></section>';
@@ -521,8 +530,7 @@
     var busy = T.busy === s.key;
     var h = '<section class="card stu"><div class="stu-top"><div class="who"><span class="avatar">' + esc(String(s.name).charAt(0)) + '</span>' +
       '<span class="txt"><b>' + esc(s.name) + '</b><span class="small">' + esc(nextLine(s)) + '</span></span></div>' +
-      '<button type="button" class="attend' + (s.attended ? ' on' : '') + '" data-act="attend" data-key="' + esc(s.key) + '"' +
-      (s.attended || busy ? ' disabled' : '') + ' aria-pressed="' + !!s.attended + '">' + (busy ? '처리 중…' : (s.attended ? '출석 완료' : '출석')) + '</button></div>';
+      attendButtons(s, busy) + '</div>';
     h += '<div class="tags"><span class="tag">최근 7일 연습 ' + s.practice + '/7</span>' +
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">수강료 납부 필요</span>' : '') + '</div>';
@@ -554,6 +562,15 @@
       '<div class="two"><label class="check"><input type="checkbox" name="paid"> 이번 회차에 수강료 받음</label>' +
       field('fee', '수강료(원)', '', 'number') + '</div>' +
       '<button type="submit" class="primary"' + (T.busy === s.key ? ' disabled' : '') + '>시트에 저장</button></form>';
+  }
+
+  function doSkip(key) {
+    T.busy = key; renderTeacher();
+    apiPost({ action: 'skip', admin: T.key, k: key }).then(function (j) {
+      toast(j.breakOn ? '오늘 수업을 휴강으로 표시했어요 (다시 누르면 취소)' : '휴강을 취소했어요');
+      T.busy = null;
+      return loadTeacher(true);
+    }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
   }
 
   function doAttend(key) {
@@ -615,6 +632,7 @@
         break;
       case 'scope': T.scope = b.getAttribute('data-v'); T.open = null; loadTeacher(); break;
       case 'attend': doAttend(b.getAttribute('data-key')); break;
+      case 'skip': doSkip(b.getAttribute('data-key')); break;
       case 'form': var k = b.getAttribute('data-key'); T.open = T.open === k ? null : k; renderTeacher(); break;
       case 'copy':
         var link = b.getAttribute('data-link');
@@ -777,6 +795,7 @@
       post: function (b) {
         if (b.action === 'practice') { practice[b.date] = b.done; return later({ ok: true }); }
         var s = teacherStudents.filter(function (x) { return x.key === b.k; })[0];
+        if (b.action === 'skip' && s) { s.breakToday = !s.breakToday; return later({ ok: true, breakOn: s.breakToday }); }
         if (b.action === 'attend' && s) { s.attended = true; s.pass.done = Math.min(4, s.pass.done + 1); s.pass.payDue = s.pass.done >= 4; return later({ ok: true, no: s.next }); }
         if (b.action === 'record' && s) {
           ['song', 'tech', 'task', 'sheets', 'videos', 'audio', 'bpm', 'quick'].forEach(function (f) { s.latest[f] = b[f]; });

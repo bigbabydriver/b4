@@ -47,6 +47,8 @@ function onOpen() {
     .addItem('곡 이름 정리 목록 반영', 'applySongFixes')
     .addItem('곡별 자료 채우기 제안 → 곡별 자료 목록', 'applyLibraryProposal')
     .addItem('곡별 자료 목록 → 빈칸 채우기', 'applySongLibrary')
+    .addSeparator()
+    .addItem('자료 파일만 링크 공유로 설정', 'shareMaterialFiles')
     .addToUi();
 }
 
@@ -161,6 +163,7 @@ function doPost(e) {
     var b = JSON.parse(e.postData.contents || '{}');
     if (b.action === 'practice') return json_(savePractice_(requireStudent_(b.k), b.date, b.done === true));
     if (b.action === 'attend') { requireAdmin_(b.admin); return json_(attend_(requireStudent_(b.k))); }
+    if (b.action === 'skip') { requireAdmin_(b.admin); return json_(skip_(requireStudent_(b.k))); }
     if (b.action === 'record') { requireAdmin_(b.admin); return json_(saveRecord_(requireStudent_(b.k), b)); }
     return json_({ ok: false, error: '알 수 없는 요청' });
   } catch (err) {
@@ -261,7 +264,12 @@ function blockRows_(rows) {
   //  - 납부 완료 묶음 중간에 적힌 결제일 → 다음 묶음 수강료(미리 낸 경우)
   var block = -1, pos = 0, paid = false, out = [], pending = null;
   rows.forEach(function (r) {
-    if (r.isBreak) { out.push({ isBreak: true, content: '휴강' }); return; }
+    if (r.isBreak) {
+      // 지난(또는 오늘) 휴강만 기록에 표시. 날짜와 '휴강'만, 자료·내용 없이
+      if (!r.date || Utilities.formatDate(r.date, TZ, 'yyyy-MM-dd') <= todayStr_())
+        out.push({ isBreak: true, row: r.row, dateLabel: r.date ? dateLabel_(r.date) : '', content: '휴강' });
+      return;
+    }
     if (!r.isSession) return;
     var item = { no: r.no, row: r.row, dateLabel: dateLabel_(r.date), content: [r.song, r.tech].filter(Boolean).join(' · '),
                  song: r.song, tech: r.tech, task: r.task, msg: r.msg || '', mat: rowMaterials_(r) };
@@ -515,6 +523,40 @@ function savePractice_(st, date, done) {
   });
 }
 
+// 오늘 수업 휴강 처리 (다시 누르면 취소). 비고(N)에 '휴강'을 적고 출석 체크는 풂
+function skip_(st) {
+  return withLock_(function () {
+    var ss = SpreadsheetApp.openByUrl(st.sheetUrl);
+    var sh = logSheet_(ss);
+    var rows = readLog_(ss);
+    var today = todayStr_();
+    var dstr = function (r) { return r.date ? Utilities.formatDate(r.date, TZ, 'yyyy-MM-dd') : ''; };
+    var todayRow = rows.filter(function (r) { return dstr(r) === today; })[0];
+
+    if (todayRow && todayRow.isBreak) {      // 휴강 취소
+      var note = String(sh.getRange(todayRow.row, C.NOTE).getValue());
+      if (!/휴강/.test(note)) throw new Error('곡 칸에 휴강이라고 적혀 있어 시트에서 직접 지워 주세요');
+      sh.getRange(todayRow.row, C.NOTE).setValue(note.replace(/\s*·?\s*휴강\s*·?\s*/, ' ').trim());
+      return { ok: true, breakOn: false };
+    }
+    if (todayRow) {
+      if (sh.getRange(todayRow.row, C.DONE).getValue() === true) throw new Error('이미 출석 처리된 수업입니다');
+      var cur = String(sh.getRange(todayRow.row, C.NOTE).getValue()).trim();
+      sh.getRange(todayRow.row, C.NOTE).setValue(cur ? '휴강 · ' + cur : '휴강');
+      return { ok: true, breakOn: true };
+    }
+    // 오늘 행이 없으면, 오늘 이전 마지막 행 바로 아래에 휴강 행을 새로 만듦
+    var before = rows.filter(function (r) { return r.date && dstr(r) < today; });
+    var r = before.length ? before[before.length - 1].row + 1 : 2;
+    sh.insertRowBefore(r);
+    sh.getRange(r, C.DONE).setValue(false);
+    sh.getRange(r, C.DATE).setValue(noon_(today)).setNumberFormat('yyyy-mm-dd');
+    sh.getRange(r, C.PAY).setNumberFormat('yyyy-mm-dd');
+    sh.getRange(r, C.NOTE).setValue('휴강');
+    return { ok: true, breakOn: true };
+  });
+}
+
 function attend_(st) {
   return withLock_(function () {
     var ss = SpreadsheetApp.openByUrl(st.sheetUrl);
@@ -528,6 +570,7 @@ function attend_(st) {
     })[0];
     var no = latest ? latest.no + 1 : 0;
 
+    if (todayRow && todayRow.isBreak) throw new Error('오늘은 휴강으로 표시되어 있어요. 휴강을 먼저 취소해 주세요');
     if (todayRow) {
       // 이미 오늘 행이 있음 (미리 적어둔 예정 행 포함)
       var cur = sh.getRange(todayRow.row, C.DONE).getValue();
@@ -610,6 +653,7 @@ function adminPayload_(all) {
         // 오늘 날짜 회차가 이미 시트에 있으면(출석 전이라도) 그 회차가 오늘 수업
         next: latest ? ((latest.date && Utilities.formatDate(latest.date, TZ, 'yyyy-MM-dd') === today) ? latest.no : latest.no + 1) : 0,
         attended: attended,
+        breakToday: rowsAll.some(function (r) { return r.isBreak && r.date && Utilities.formatDate(r.date, TZ, 'yyyy-MM-dd') === today; }),
         upcoming: nextLesson_(rowsAll, st, latest), // 다음 수업 날짜·요일
         practice: last7,
         pass: passView_(rowsAll, planned),
@@ -655,7 +699,8 @@ function readLog_(ss) {
     var date = v[C.DATE - 1] instanceof Date ? v[C.DATE - 1] : null;
     // 레슨 = 회차 번호 + 날짜가 있고 오늘 이전. 미리 적어둔 다음 회차(미래 날짜·날짜 없음)는 예정 행
     var isSession = hasNo && !!date && Utilities.formatDate(date, TZ, 'yyyy-MM-dd') <= today;
-    var isBreak = !hasNo && String(v[C.SONG - 1]).trim() === '휴강';
+    // 휴강: 곡(E)·테크닉(F) 칸이 '휴강'으로 시작하거나 비고(N)에 '휴강'이 있으면 (회차 번호가 있어도) 수업으로 세지 않음
+    var isBreak = /^\s*휴강/.test(String(v[C.SONG - 1])) || /^\s*휴강/.test(String(v[C.TECH - 1])) || /휴강/.test(String(v[C.NOTE - 1]));
     var isPlanned = !isSession && !isBreak && (hasNo || !!date || String(v[C.SONG - 1]).trim() !== '');
     if (!isSession && !isBreak && !isPlanned) return;
     out.push({
@@ -779,7 +824,7 @@ function fileLinks_(text, song) {
 }
 
 function linkInfo_(url) {
-  if (/youtube\.com\/|youtu\.be\//.test(url)) return { ext: 'YouTube', name: '' };
+  if (/youtube\.com\/|youtu\.be\//.test(url)) return { ext: 'YouTube', name: youtubeTitle_(url) };
   var id = driveId_(url);
   if (!id) {
     var m = String(url).split(/[?#]/)[0].match(/\.([A-Za-z0-9]{2,4})$/);
@@ -798,6 +843,30 @@ function linkInfo_(url) {
   } catch (e) { return { ext: '', name: '' }; } // 권한 없음·삭제된 파일 → 형식 표시 없이
   FILE_INFO_[key] = FILE_INFO_NEW_[key] = JSON.stringify([ext, name]);
   return { ext: ext, name: name };
+}
+
+// 유튜브 영상 제목 (YouTube oEmbed). 한 번 가져온 제목은 저장해 두고 다시 씀
+function youtubeTitle_(url) {
+  var m = String(url).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/)([A-Za-z0-9_-]{11})/);
+  if (!m) return '';
+  var vid = m[1], key = 'y_' + vid;
+  if (!FILE_INFO_) FILE_INFO_ = props_().getProperties();
+  if (FILE_INFO_[key] !== undefined) return FILE_INFO_[key];
+  var title = '';
+  try {
+    var res = UrlFetchApp.fetch('https://www.youtube.com/oembed?format=json&url=' +
+      encodeURIComponent('https://www.youtube.com/watch?v=' + vid), { muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) title = String(JSON.parse(res.getContentText()).title || '');
+  } catch (e) { return ''; }        // 실패하면 저장하지 않고 다음에 다시 시도
+  FILE_INFO_[key] = FILE_INFO_NEW_[key] = title;
+  return title;
+}
+
+// 처음 한 번 실행해서 '외부 주소 접속' 권한을 허용하는 용도 (유튜브 제목 가져오기)
+function grantPermissions() {
+  var t = youtubeTitle_('https://youtu.be/HfFOLttSlAg');
+  saveFileInfo_();
+  Logger.log('권한 확인 완료: ' + t);
 }
 
 function mimeExt_(mime) {
@@ -1035,4 +1104,49 @@ function applyLibraryProposal() {
   });
   prop.getRange(2, 7, results.length, 1).setValues(results);
   ui.alert('곡별 자료 목록 채우기', n + '칸에 넣었습니다. 줄마다 결과는 제안 시트 G열에 적었습니다.', ui.ButtonSet.OK);
+}
+
+
+/* =========================================================
+ * 자료 파일만 '링크가 있는 모든 사용자 · 뷰어'로 공유 (여러 번 실행해도 됨)
+ * 폴더 공유를 '제한됨'으로 바꾼 뒤 실행: 학생 시트 I열(악보)·J열(영상)과
+ * 곡별 자료 목록 C열(악보)·D열(영상)에 적힌 드라이브 파일만 하나씩 링크 공유.
+ * 음원(K열)은 앱이 선생님 계정으로 가져와 재생하므로 공유하지 않음.
+ * ======================================================= */
+function shareMaterialFiles() {
+  var ui = SpreadsheetApp.getUi();
+  var ok = ui.alert('자료 파일 공유', '학생 시트와 곡별 자료 목록의 악보·영상 칸에 적힌 드라이브 파일을 하나씩 "링크가 있는 모든 사용자 · 뷰어"로 공유합니다. 폴더는 건드리지 않습니다. 진행할까요?', ui.ButtonSet.YES_NO);
+  if (ok !== ui.Button.YES) return;
+  var ids = {};
+  function collect(text) {
+    String(text || '').replace(/(?:\/d\/|[?&]id=)([A-Za-z0-9_-]{20,})/g, function (_, id) { ids[id] = true; return _; });
+  }
+  // 학생 시트 I·J열
+  var stu = studentSheet_();
+  stu.getRange(2, 1, Math.max(stu.getLastRow() - 1, 1), 3).getValues().forEach(function (r) {
+    if (!r[1] || !r[2]) return;
+    try {
+      var sh = logSheet_(SpreadsheetApp.openByUrl(toSheetUrl_(String(r[2]))));
+      var n = sh.getLastRow() - 1;
+      if (n < 1) return;
+      sh.getRange(2, C.SHEETS, n, 2).getValues().forEach(function (v) { collect(v[0]); collect(v[1]); });
+    } catch (e) {}
+  });
+  // 곡별 자료 목록 C·D열
+  try {
+    var lib = SpreadsheetApp.openById(SONG_LIBRARY_ID).getSheets()[0];
+    lib.getRange(2, 3, Math.max(lib.getLastRow() - 1, 1), 2).getValues().forEach(function (v) { collect(v[0]); collect(v[1]); });
+  } catch (e) {}
+
+  var done = 0, already = 0, fail = [];
+  Object.keys(ids).forEach(function (id) {
+    try {
+      var f = DriveApp.getFileById(id);
+      if (f.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK && f.getSharingPermission() === DriveApp.Permission.VIEW) { already++; return; }
+      f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      done++;
+    } catch (e) { fail.push(id); }
+  });
+  ui.alert('자료 파일 공유', '새로 공유: ' + done + '개 / 이미 공유됨: ' + already + '개' +
+    (fail.length ? ' / 실패: ' + fail.length + '개 (삭제됐거나 내 파일이 아닌 경우)' : ''), ui.ButtonSet.OK);
 }

@@ -255,3 +255,12 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 .prep .prep-open { width: 100%; text-align: left; border-radius: 12px; background: #F6F4EF; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
 .prep .prep-open .txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .prep .prep-open .chev { color: var(--muted); }
+
+/* 휴강 줄: 날짜 + 휴강, 흐리게 */
+.break-row { opacity: .7; }
+.break-row .bdate { font-weight: 500; letter-spacing: .1px; }
+
+/* 출석·휴강 버튼 */
+.attend-pair { display: flex; gap: 6px; }
+.attend.skip { min-width: 64px; border-color: var(--line); color: var(--muted); }
+.attend.skip.on { background: #E7E4DD; border-color: #CFCAC0; color: var(--ink); }
