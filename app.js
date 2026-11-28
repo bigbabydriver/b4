@@ -204,7 +204,7 @@
         '<span class="big">' + p.done + '<small> / ' + p.total + '</small></span></div><div class="bars">';
       for (var i = 0; i < p.total; i++) h += '<i class="' + (i < p.done ? 'on' : '') + '"></i>';
       h += '</div><div class="card-head small"><span>' + p.from + '–' + p.to + '회차</span>' +
-        (p.payDue ? '<span class="due">수강료 납부 필요</span>' : '<span>수강료 납부완료 · ' + esc(p.paidLabel) + '</span>') +
+        (p.payDue ? '<span class="due">' + (p.done >= p.total ? '수강료' : '수강료 납부 필요') + '</span>' : '<span>수강료 납부완료 · ' + esc(p.paidLabel) + '</span>') +
         '</div></section>';
     }
     return h + '</div>';
@@ -242,7 +242,7 @@
     h += '<div class="row"><button type="button" class="play" data-act="play"' + (S.loadingAudio ? ' disabled' : '') +
       ' aria-label="' + (S.playing ? '일시정지' : '재생') + '">' +
       (S.loadingAudio ? '<div class="spinner" style="width:20px;height:20px;border-width:2px"></div>' : (S.playing ? ICON.pause : ICON.play)) +
-      '</button><span class="meta"><b>' + esc((m.audioSong ? m.audioSong + ' · ' : '') + (cur ? cur.label : '')) + '</b>' +
+      '</button><span class="meta"><b>' + esc(cur && cur.label && !/^연습 음원/.test(cur.label) ? cur.label : (m.audioSong || (cur ? cur.label : ''))) + '</b>' +
       '<span>' + (m.bpm ? '원곡 ' + m.bpm + ' BPM' : '원곡 속도 기준') + '</span></span>' +
       '<button type="button" class="chip' + (S.loop ? ' on' : '') + '" style="flex-shrink:0;white-space:nowrap" data-act="loop" aria-pressed="' + S.loop + '" aria-label="반복 재생">' +
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>' +
@@ -533,7 +533,7 @@
       attendButtons(s, busy) + '</div>';
     h += '<div class="tags"><span class="tag">최근 7일 연습 ' + s.practice + '/7</span>' +
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
-      (s.pass && s.pass.payDue ? '<span class="due">수강료 납부 필요</span>' : '') + '</div>';
+      (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '입력 닫기' : '레슨 기록 입력') + '</button>' +
       (s.link ? '<a class="linkbtn" href="' + esc(safeUrl(s.link)) + '" target="_blank" rel="noopener">학생 화면 보기</a>' +
         '<button type="button" class="linkbtn" data-act="copy" data-link="' + esc(s.link) + '">학생 링크 복사</button>' : '') + '</div>';
