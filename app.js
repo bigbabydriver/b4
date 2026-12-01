@@ -116,6 +116,7 @@
     if (!d) return;
     var html = header('<span class="pill">' + esc(d.name) + ' 님</span>');
     html += S.tab === 'home' ? studentHome(d) : studentLog(d);
+    html += '<p class="guide-foot"><a href="guide.html">레슨 노트 안내</a></p>';
     html += '<nav class="tabbar" aria-label="화면 전환">' +
       '<button type="button" data-act="tab" data-tab="home" aria-pressed="' + (S.tab === 'home') + '">이번 주</button>' +
       '<button type="button" data-act="tab" data-tab="log" aria-pressed="' + (S.tab === 'log') + '">내 기록</button></nav>';

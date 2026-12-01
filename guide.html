@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17191E">
+  <meta name="robots" content="noindex, nofollow">
+  <title>B4 레슨 노트 안내</title>
+  <link rel="icon" href="icons/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+  <style>
+    :root { --ground:#F3F1EC; --card:#FFFFFF; --ink:#17191E; --muted:#5B5F68; --line:#E2DED6; --accent:#C2410C; --accent-soft:#FBE9DF; --blue:#1E3A8A; --blue-soft:#EEF1F8; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--ground); color: var(--ink); }
+    body { font-family: 'IBM Plex Sans KR', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.6; }
+    .wrap { max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 40px); display: flex; flex-direction: column; gap: 14px; }
+    .top { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 44px; height: 44px; border-radius: 12px; background: var(--ink); color: #fff; display: grid; place-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px; }
+    .top b { display: block; font-family: 'Space Grotesk', 'IBM Plex Sans KR', sans-serif; font-size: 17px; }
+    .top span { font-size: 13px; color: var(--muted); }
+    .back { margin-left: auto; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 14px; }
+    h1 { font-size: 26px; margin: 8px 0 0; letter-spacing: -0.02em; }
+    .lead { margin: 0; color: var(--muted); font-size: 15px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
+    .card h2 { font-size: 17px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+    .num { width: 24px; height: 24px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 13px; display: inline-grid; place-items: center; font-family: 'Space Grotesk', sans-serif; flex-shrink: 0; }
+    ul, ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+    li b { font-weight: 700; }
+    .note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+    .tip { background: var(--accent-soft); border-color: #F2C9B3; }
+    .tip h2 { color: var(--accent); }
+    .sub { font-size: 14px; font-weight: 700; margin: 12px 0 6px; }
+    .kbd { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); }
+    .kakao { margin-top: 12px; width: 100%; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 14px; padding: 14px 16px; background: #FEE500; color: #191600; font: inherit; cursor: pointer; text-align: left; }
+    .kakao span { font-size: 13px; }
+    .kakao b { font-size: 17px; font-family: 'Space Grotesk', 'IBM Plex Sans KR', sans-serif; }
+    .kakao em { margin-left: auto; font-style: normal; font-size: 13px; font-weight: 600; }
+    footer { text-align: center; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="logo">B4</div>
+      <div><b>B4 Music Lab</b><span>레슨 노트</span></div>
+      <a class="back" href="./" onclick="if (history.length > 1) { history.back(); return false; }">← 앱으로</a>
+    </div>
+
+    <h1>레슨 노트 안내</h1>
+    <p class="lead">레슨 내용, 연습 자료, 연습 체크를 한곳에서 확인하는 나만의 레슨 노트입니다.</p>
+
+    <section class="card">
+      <h2><span class="num">1</span>이번 주 화면</h2>
+      <ul>
+        <li><b>다음 수업</b> · <b>이번 곡</b> · <b>from 새봄</b> — 레슨 내용과 선생님 한마디</li>
+        <li><b>레슨 자료</b> · <b>연습 음원</b> — 악보, 영상, 연습용 음원</li>
+        <li><b>다음 회차 미리 보기</b> — 다음 레슨 자료가 미리 올라오면 표시</li>
+        <li><b>레슨 진행</b> — 4회 단위 진행과 수강료 안내</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">2</span>연습 체크하기</h2>
+      <ul>
+        <li>연습한 날 그날의 칸을 눌러 체크합니다.</li>
+        <li>당일만 체크할 수 있습니다. 지난 날짜는 체크할 수 없습니다.</li>
+      </ul>
+    </section>
+
+    <section class="card tip">
+      <h2>🎁 선생님의 작은 선물</h2>
+      <ul>
+        <li>레슨과 레슨 사이 7일 중 <b>6일 이상 연습</b>하면 선생님이 작은 선물을 드립니다.</li>
+        <li>달성하면 이번 주 화면 맨 위에 알림이 뜹니다.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">3</span>연습 음원 쓰는 법</h2>
+      <ul>
+        <li>▶ 버튼으로 재생합니다. 음원이 여러 개면 위쪽 이름을 눌러 바꿉니다.</li>
+        <li><span class="kbd">−</span> <span class="kbd">+</span> 로 <b>속도만</b> 조절합니다. 음정은 그대로입니다.</li>
+        <li><b>빠른 선택</b> 버튼으로 연습 속도(BPM)를 바로 고릅니다.</li>
+        <li>음원이 여러 개면 속도를 <b>퍼센트(%)</b>로 조절합니다. 예: 70%, 85%, 100%</li>
+        <li><b>반복</b>을 켜면 끝나도 처음부터 다시 재생됩니다.</li>
+      </ul>
+      <p class="note">천천히 정확하게 → 조금씩 원곡 속도로 올려 보십시오.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">4</span>내 기록 화면</h2>
+      <ul>
+        <li><b>총 레슨 · 레슨 기간</b> — 지금까지 받은 레슨</li>
+        <li><b>레슨 기록</b> — 회차별 내용. 눌러서 자세히 볼 수 있습니다</li>
+        <li><b>레슨 기록 검색</b> — 곡 이름, 테크닉, 회차 번호로 지난 레슨 찾기</li>
+        <li><b>수강료 납부 내역</b> — 납부한 날짜와 적용 회차</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">5</span>홈 화면에 앱처럼 추가하기</h2>
+      <p class="sub">아이폰 (Safari)</p>
+      <ol>
+        <li>받은 링크를 <b>Safari</b>로 열기</li>
+        <li>아래 가운데 <b>공유 버튼(□↑)</b> 누르기</li>
+        <li><b>홈 화면에 추가</b> → <b>추가</b></li>
+      </ol>
+      <p class="sub">안드로이드 (Chrome)</p>
+      <ol>
+        <li>받은 링크를 <b>Chrome</b>으로 열기</li>
+        <li>오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> (또는 <b>앱 설치</b>)</li>
+      </ol>
+      <p class="note">링크는 나만의 주소입니다. 다른 사람과 공유하지 마십시오.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">6</span>화면이 이상할 때</h2>
+      <ul>
+        <li>앱을 <b>완전히 닫았다가</b> 다시 열어 주십시오. 한 번 더 하면 대부분 해결됩니다.</li>
+        <li>그래도 안 되면 선생님께 연락하세요. (카카오톡 아이디 sleepysp / 01023004419)</li>
+      </ul>
+    </section>
+
+    <footer>B4 Music Lab</footer>
+  </div>
+</body>
+</html>

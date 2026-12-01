@@ -329,3 +329,5 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 .tp-row { display: flex; justify-content: space-between; font-size: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
 .tp-st { font-weight: 700; color: var(--muted); }
 .tp-st.wait { color: var(--accent); }
+.guide-foot { text-align: center; margin: 4px 0 0; font-size: 14px; }
+.guide-foot a { color: var(--muted); font-weight: 600; text-underline-offset: 3px; }
