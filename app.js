@@ -156,17 +156,23 @@
 
     // 연습 체크
     var w = d.week;
+    var gp = pStats(d).gift;
+    if (gp.pending) {
+      var isNow = gp.pendingList.some(function (e) { return e.start === gp.curStart; });
+      h += '<section class="card gift-banner"><div class="gb-t">🎁 ' + (isNow && gp.pendingList.length === 1 ? '이번' : '지난') + ' 레슨 기간 6일 연습 달성!</div>' +
+        '<div class="small">' + gp.pendingList.map(function (e) { return esc(e.label); }).join(' · ') + ' · 선생님이 작은 선물을 드려요</div></section>';
+    }
     var goalN = d.practice && d.practice.goal;
-    h += '<section class="card"><div class="card-head"><h2>이번 주 연습</h2>' +
-      '<span class="count">' + w.count + '<small> / ' + (goalN ? '목표 ' + goalN : 7) + '일</small></span></div><div class="days">';
+    h += '<section class="card"><div class="card-head"><h2>다음 레슨까지 연습</h2>' +
+      '<span class="count">' + w.count + '<small> / ' + 7 + '일</small></span></div><div class="days">';
     w.days.forEach(function (x) {
       var isToday = x.date === d.today;
       h += '<button type="button" class="day' + (x.done ? ' on' : '') + (isToday ? ' today' : '') + (S.pop === x.date ? ' pop' : '') + '"' +
         ' data-act="practice" data-date="' + x.date + '" aria-pressed="' + x.done + '"' +
-        ' aria-label="' + x.label + '요일 ' + (x.done ? '연습함' : '연습 안 함') + '"' + (x.future ? ' disabled' : '') + '>' +
+        ' aria-label="' + x.label + '요일 ' + (x.done ? '연습함' : '연습 안 함') + '"' + (x.date !== d.today ? ' disabled' : '') + '>' +
         '<span class="w">' + x.label + '</span><span class="d">' + esc(x.day) + '</span></button>';
     });
-    h += '</div>' + practiceSummaryHTML(d) + '<span class="small">연습한 날을 눌러 체크하세요. 다시 누르면 취소됩니다.</span></section>';
+    h += '</div></section>';
     S.pop = null;
 
     // 자료
@@ -346,13 +352,16 @@
   /* ---------- 연습 기록: 연속·누적·목표·배지·선물 ---------- */
   function dAdd(ds, n) { var d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function monOf(ds) { var d = new Date(ds + 'T12:00:00Z'); return dAdd(ds, -((d.getUTCDay() + 6) % 7)); }
+  var WEEK_GIFT_N = 6;
   var DEFAULT_CHEERS = ['오늘도 한 걸음!', '좋아요, 손이 기억하고 있어요', '꾸준함이 제일 큰 힘', '어제보다 조금 더 편해졌을 거예요',
     '이 리듬 그대로!', '연습한 만큼 소리가 달라져요', '멋지다!', '짧게라도 매일이 최고예요'];
   function pStats(d) {
-    var P = d.practice || { days: [], goal: 0, giftEvery: 30, giftGiven: 0 };
+    var P = d.practice || { days: [], goal: 0, giftEvery: 24, giftGiven: 0 };
     var set = {}; (P.days || []).forEach(function (x) { set[x] = true; });
     var days = Object.keys(set).sort();
     var today = d.today;
+    var K = P.weekStart || 0;                                   // 한 주 시작 = 레슨 요일 (0=월 … 6=일)
+    var monOf = function (ds) { var x = new Date(ds + 'T12:00:00Z'); return dAdd(ds, -(((x.getUTCDay() + 6) % 7 - K + 7) % 7)); };
     // 연속: 오늘 체크했으면 오늘부터, 아니면 어제부터 거꾸로
     var cur = set[today] ? today : dAdd(today, -1), streak = 0;
     while (set[cur]) { streak++; cur = dAdd(cur, -1); }
@@ -365,10 +374,27 @@
       days.forEach(function (x) { var m = monOf(x); byWeek[m] = (byWeek[m] || 0) + 1; });
       Object.keys(byWeek).forEach(function (m) { if (byWeek[m] >= goal) goalWeeks++; });
     }
-    var every = P.giftEvery || 30, given = P.giftGiven || 0, total = days.length;
-    var earned = Math.floor(total / every);
-    var gift = { every: every, given: given, earned: earned, pending: earned > given,
-      remain: (Math.max(earned, given) + 1) * every - total };
+    // 선생님의 작은 랜덤 선물: ① 한 주(월~일) 6일 이상 연습 ② 한 달에 기준일(기본 24) 이상 연습 — 각각 1번
+    var WEEK_GIFT = 6;
+    var every = P.giftEvery || 24, given = P.giftGiven || 0, total = days.length;
+    var wk = {}, mo = {};
+    days.forEach(function (x) { var m = monOf(x); wk[m] = (wk[m] || 0) + 1; mo[x.slice(0, 7)] = (mo[x.slice(0, 7)] || 0) + 1; });
+    var fullWeeks = Object.keys(wk).filter(function (k) { return wk[k] >= WEEK_GIFT; }).length;
+    var goodMonths = Object.keys(mo).filter(function (k) { return mo[k] >= every; }).length;
+    var dayIdx = Math.round((new Date(today + 'T12:00:00Z') - new Date(monOf(today) + 'T12:00:00Z')) / 86400000);   // 한 주 시작일부터 며칠째
+    var beforeToday = days.filter(function (x) { return monOf(x) === monOf(today) && x < today; }).length;
+    var monthCount = mo[today.slice(0, 7)] || 0;
+    var earned = fullWeeks;   // 한 달 기준은 쓰지 않음
+    // 달성 순서대로 목록 (선생님 화면과 같은 방식) → 아직 안 받은 것 = given 이후
+    var ev = [], cw = {}, cm = {};
+    days.forEach(function (x) {
+      var m = monOf(x); cw[m] = (cw[m] || 0) + 1;
+      if (cw[m] === WEEK_GIFT) ev.push({ start: m, label: Number(m.slice(5, 7)) + '/' + Number(m.slice(8)) + '~' + Number(dAdd(m, 6).slice(5, 7)) + '/' + Number(dAdd(m, 6).slice(8)) });
+    });
+    var gift = { every: every, given: given, earned: earned, pending: earned > given, pendingList: ev.slice(given), curStart: monOf(today),
+      weekDone: weekCount >= WEEK_GIFT, weekAlive: dayIdx - beforeToday <= 7 - WEEK_GIFT, weekLeft: WEEK_GIFT - weekCount,
+      monthCount: monthCount, monthDone: monthCount >= every, monthLeft: Math.max(0, every - monthCount),
+      fullWeeks: fullWeeks, goodMonths: goodMonths };
     return { set: set, days: days, total: total, streak: streak, best: best, weekCount: weekCount, goal: goal, goalWeeks: goalWeeks, gift: gift };
   }
   function badgeList(ps) {
@@ -386,13 +412,6 @@
     if (ps.goal) B.push({ k: 'g1', name: '주간 목표 첫 달성', ok: ps.goalWeeks >= 1 }, { k: 'g4', name: '목표 달성 4주', ok: ps.goalWeeks >= 4 }, { k: 'g12', name: '목표 달성 12주', ok: ps.goalWeeks >= 12 });
     return B;
   }
-  function practiceSummaryHTML(d) {
-    var ps = pStats(d), h = '<div class="pstat">';
-    h += '<span class="chip-s' + (ps.streak ? ' hot' : '') + '">🔥 ' + (ps.streak ? ps.streak + '일 연속' : '오늘 시작해요') + '</span>';
-    if (ps.goal) h += '<span class="chip-s' + (ps.weekCount >= ps.goal ? ' ok' : '') + '">' + (ps.weekCount >= ps.goal ? '이번 주 목표 달성!' : '목표까지 ' + (ps.goal - ps.weekCount) + '일') + '</span>';
-    h += '<span class="chip-s gift' + (ps.gift.pending ? ' ok' : '') + '">🎁 ' + (ps.gift.pending ? '선물 받을 차례! 다음 레슨 때 받아요' : '선물까지 ' + ps.gift.remain + '일') + '</span>';
-    return h + '</div>';
-  }
   function practiceLogCard(d) {
     var ps = pStats(d), today = d.today, WEEKS = 16;
     var start = dAdd(monOf(today), -7 * (WEEKS - 1));
@@ -409,9 +428,6 @@
     }
     h += '</div>';
     var g = ps.gift;
-    var inCycle = g.pending ? g.every : g.every - g.remain;
-    h += '<div class="giftbar"><div class="small">🎁 ' + (g.pending ? '선물 받을 차례예요! 다음 레슨 때 받아요' : '누적 ' + g.every + '일마다 선물 · ' + g.remain + '일 남음') + '</div>' +
-      '<div class="gb"><i style="width:' + Math.round(inCycle / g.every * 100) + '%"></i></div></div>';
     h += '<div class="badges">' + badgeList(ps).map(function (b) {
       return '<span class="badge' + (b.ok ? ' on' : '') + '">' + (b.ok ? '★ ' : '') + esc(b.name) + '</span>';
     }).join('') + '</div></section>';
@@ -421,9 +437,9 @@
   function togglePractice(date) {
     var w = S.data.week;
     var day = w.days.filter(function (x) { return x.date === date; })[0];
-    if (!day || day.future) return;
+    if (!day || day.date !== S.data.today) return;   // 연습 체크는 그날만
     var d = S.data;
-    if (!d.practice) d.practice = { days: [], goal: 0, giftEvery: 30, giftGiven: 0 };
+    if (!d.practice) d.practice = { days: [], goal: 0, giftEvery: 24, giftGiven: 0 };
     var before = pStats(d), beforeBadges = badgeList(before);
     function setDay(on) {
       day.done = on;
@@ -438,10 +454,8 @@
       var after = pStats(d);
       var newBadge = badgeList(after).filter(function (b, i) { return b.ok && !(beforeBadges[i] && beforeBadges[i].ok); })[0];
       var list = (d.cheers && d.cheers.length) ? d.cheers : DEFAULT_CHEERS;
-      var msg = after.gift.pending && !before.gift.pending ? '🎁 선물 받을 차례! 다음 레슨 때 받아요'
-        : newBadge ? '★ 새 배지: ' + newBadge.name
-        : (after.goal && after.weekCount === after.goal) ? '이번 주 목표 달성! 🎉'
-        : (after.streak >= 2 ? '🔥 ' + after.streak + '일 연속! ' : '') + list[Math.floor(Math.random() * list.length)];
+      var msg = after.gift.pending && !before.gift.pending ? '🎁 6일 연습 달성! 선생님이 작은 선물을 드려요'
+        : list[Math.floor(Math.random() * list.length)];
       toast(msg);
     }
     apiPost({ action: 'practice', k: S.key, date: date, done: day.done }).catch(function (err) {
@@ -529,7 +543,6 @@
     h += '<div class="stats"><div class="stat dark"><span class="small">총 레슨</span><span class="num">' + (st.total || 0) + '<small> 회</small></span></div>' +
       '<div class="stat"><span class="small">레슨 기간</span><span class="num">' +
       (st.years >= 1 ? st.years + '<small> 년+</small>' : '1<small> 년 미만</small>') + '</span></div></div>';
-    h += practiceLogCard(d);
 
     var rows = d.sessions || [];
     var shown = S.showAll ? rows : rows.slice(0, 5);
@@ -559,6 +572,7 @@
       }
       h += '</section>';
     }
+
 
     return h + '</div>';
   }
@@ -594,6 +608,15 @@
       '<button type="button" data-act="scope" data-v="today" aria-pressed="' + (T.scope === 'today') + '">오늘 레슨</button>' +
       '<button type="button" data-act="scope" data-v="all" aria-pressed="' + (T.scope === 'all') + '">전체 학생</button></div>';
 
+    var ga = d.giftAlerts || [];
+    if (ga.length) {
+      h += '<section class="card gift-banner"><div class="gb-t">🎁 작은 랜덤 선물 차례 ' + ga.length + '명</div>' +
+        ga.map(function (g) {
+          return '<div class="ga-row"><span><b>' + esc(g.name) + '</b><span class="small"> ' + g.items.map(esc).join(' · ') + '</span></span>' +
+            '<button type="button" class="linkbtn" data-act="gift" data-key="' + esc(g.key) + '"' + (T.busy === g.key ? ' disabled' : '') + '>선물 줌</button></div>';
+        }).join('') + '</section>';
+    }
+
     if (!list.length) {
       h += '<section class="card"><p class="empty">' + (T.scope === 'today'
         ? '오늘 요일로 등록된 학생이 없어요. 보강 레슨은 "전체 학생"에서 출석 처리하세요.'
@@ -620,6 +643,19 @@
       '<button type="button" class="attend" data-act="attend" data-key="' + esc(s.key) + '">출석</button></div>';
   }
 
+  // 선생님 화면: 주 6일 연습으로 받은(받을) 랜덤 선물 기록만. 최근 것부터
+  function teacherPractice(s) {
+    var g = s.gift; if (!g || !g.all || !g.all.length) return '';
+    var rows = g.all.map(function (label, i) { return { label: label, given: i < g.given }; }).reverse();
+    var shown = T.giftOpen === s.key ? rows : rows.slice(0, 4);
+    var h = '<div class="tprac"><div class="tp-head"><b>🎁 랜덤 선물 기록</b><span class="small">총 ' + rows.length + '번 · 준 것 ' + Math.min(g.given, rows.length) + '번</span></div>';
+    shown.forEach(function (r) {
+      h += '<div class="tp-row"><span>' + esc(r.label) + '</span><span class="tp-st' + (r.given ? '' : ' wait') + '">' + (r.given ? '줌' : '줄 차례') + '</span></div>';
+    });
+    if (rows.length > 4) h += '<button type="button" class="linkbtn" data-act="giftmore" data-key="' + esc(s.key) + '">' + (T.giftOpen === s.key ? '접기' : '전체 보기') + '</button>';
+    return h + '</div>';
+  }
+
   function teacherCard(s) {
     if (s.error) {
       return '<section class="card"><b>' + esc(s.name) + '</b><p class="empty">시트를 읽지 못했어요: ' + esc(s.error) + '</p></section>';
@@ -628,9 +664,10 @@
     var h = '<section class="card stu"><div class="stu-top"><div class="who"><span class="avatar">' + esc(String(s.name).charAt(0)) + '</span>' +
       '<span class="txt"><b>' + esc(s.name) + '</b><span class="small">' + esc(nextLine(s)) + '</span></span></div>' +
       attendButtons(s, busy) + '</div>';
-    h += '<div class="tags"><span class="tag">최근 7일 연습 ' + s.practice + '/7</span>' +
+    h += teacherPractice(s);
+    h += '<div class="tags">' +
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
-      (s.gift && s.gift.due ? '<span class="due gift">🎁 선물 차례 (누적 ' + s.gift.total + '일)</span>' : '') +
+      (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '입력 닫기' : '레슨 기록 입력') + '</button>' +
       (s.gift && s.gift.due ? '<button type="button" class="linkbtn" data-act="gift" data-key="' + esc(s.key) + '">선물 줌</button>' : '') +
@@ -806,6 +843,7 @@
       case 'scope': T.scope = b.getAttribute('data-v'); T.open = null; loadTeacher(); break;
       case 'attend': doAttend(b.getAttribute('data-key')); break;
       case 'skip': doSkip(b.getAttribute('data-key')); break;
+      case 'giftmore': var gm = b.getAttribute('data-key'); T.giftOpen = T.giftOpen === gm ? null : gm; renderTeacher(); break;
       case 'gift':
         var gk = b.getAttribute('data-key');
         T.busy = gk; renderTeacher();
@@ -882,11 +920,12 @@
     var dow = (now.getDay() + 6) % 7; // 0=월
     var practice = {};
     function week() {
-      var labels = ['월', '화', '수', '목', '금', '토', '일'], days = [];
+      // 예시 학생 레슨 요일 = 수요일 → 수요일부터 다음 화요일까지가 한 주
+      var labels = ['일', '월', '화', '수', '목', '금', '토'], days = [], K = 2, back = (dow - K + 7) % 7;
       for (var i = 0; i < 7; i++) {
-        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + i);
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back + i);
         var s = ds(d);
-        days.push({ date: s, label: labels[i], day: String(d.getDate()), done: !!practice[s], future: s > todayS });
+        days.push({ date: s, label: labels[d.getDay()], day: String(d.getDate()), done: !!practice[s], future: s > todayS });
       }
       return { days: days, count: days.filter(function (x) { return x.done; }).length };
     }
@@ -948,7 +987,7 @@
     };
     var teacherStudents = [
       { key: 'demo-g', name: 'ㄱ', time: '14:00', next: 108, attended: false, practice: 2, upcoming: { label: '11/16 (월)', time: '14:00', no: 108, isToday: false },
-        pass: { done: 3, total: 4, payDue: false }, link: '?demo=1&view=student', gift: { total: 31, every: 30, given: 0, due: true },
+        pass: { done: 3, total: 4, payDue: false }, link: '?demo=1&view=student', gift: { weeks: 3, months: 0, every: 24, given: 2, due: true, pending: ['11/23~11/29 6일 연습'], all: ['10/26~11/1 6일 연습', '11/9~11/15 6일 연습', '11/23~11/29 6일 연습'] }, pdays: (function () { var o = [], t = new Date(); for (var i = 0; i < 35; i++) { if (i % 4 !== 2) { var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i); o.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2)); } } return o.sort(); })(), ptotal: 88,
         latest: { no: 107, song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72' },
         rows: [
           { row: 10, no: 105, kind: 'session', date: '2026-10-26', pay: '2026-10-26', fee: 130000, song: 'Stand by Me', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' },
@@ -993,14 +1032,14 @@
         if (q.action === 'student') {
           student.week = week();
           var pd = Object.keys(practice).filter(function (k) { return practice[k]; });
-          for (var di = 3; di < 40; di++) { if (di % 3 !== 0 && di !== 7) { var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - di); pd.push(ds(dd)); } }
-          student.practice = { days: pd, goal: 3, giftEvery: 30, giftGiven: 0 };
+          for (var di = 3; di < 40; di++) { if ((di % 3 !== 0 && di !== 7) || (di >= 8 && di <= 14)) { var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - di); pd.push(ds(dd)); } }
+          student.practice = { days: pd, goal: 3, giftEvery: 24, giftGiven: 0, weekStart: 2 };
           return later(JSON.parse(JSON.stringify(student)));
         }
         if (q.action === 'audio') return later({ ok: true, mime: 'audio/wav', data: metronomeWav(84, 32) });
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
-            scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
+            scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), giftAlerts: [{ key: 'demo-g', name: 'ㄱ', items: ['11/23~11/29 6일 연습'] }], library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
         }
         return Promise.reject(new Error('알 수 없는 요청'));
       },
