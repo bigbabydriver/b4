@@ -156,16 +156,18 @@
 
     // 연습 체크
     var w = d.week;
+    var goalN = d.practice && d.practice.goal;
     h += '<section class="card"><div class="card-head"><h2>이번 주 연습</h2>' +
-      '<span class="count">' + w.count + '<small> / 7일</small></span></div><div class="days">';
+      '<span class="count">' + w.count + '<small> / ' + (goalN ? '목표 ' + goalN : 7) + '일</small></span></div><div class="days">';
     w.days.forEach(function (x) {
       var isToday = x.date === d.today;
-      h += '<button type="button" class="day' + (x.done ? ' on' : '') + (isToday ? ' today' : '') + '"' +
+      h += '<button type="button" class="day' + (x.done ? ' on' : '') + (isToday ? ' today' : '') + (S.pop === x.date ? ' pop' : '') + '"' +
         ' data-act="practice" data-date="' + x.date + '" aria-pressed="' + x.done + '"' +
         ' aria-label="' + x.label + '요일 ' + (x.done ? '연습함' : '연습 안 함') + '"' + (x.future ? ' disabled' : '') + '>' +
         '<span class="w">' + x.label + '</span><span class="d">' + esc(x.day) + '</span></button>';
     });
-    h += '</div><span class="small">연습한 날을 눌러 체크하세요. 다시 누르면 취소됩니다.</span></section>';
+    h += '</div>' + practiceSummaryHTML(d) + '<span class="small">연습한 날을 눌러 체크하세요. 다시 누르면 취소됩니다.</span></section>';
+    S.pop = null;
 
     // 자료
     var m = d.materials || { sheets: [], videos: [], audio: [] };
@@ -341,16 +343,110 @@
     renderStudent();
   }
 
+  /* ---------- 연습 기록: 연속·누적·목표·배지·선물 ---------- */
+  function dAdd(ds, n) { var d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function monOf(ds) { var d = new Date(ds + 'T12:00:00Z'); return dAdd(ds, -((d.getUTCDay() + 6) % 7)); }
+  var DEFAULT_CHEERS = ['오늘도 한 걸음!', '좋아요, 손이 기억하고 있어요', '꾸준함이 제일 큰 힘', '어제보다 조금 더 편해졌을 거예요',
+    '이 리듬 그대로!', '연습한 만큼 소리가 달라져요', '멋지다!', '짧게라도 매일이 최고예요'];
+  function pStats(d) {
+    var P = d.practice || { days: [], goal: 0, giftEvery: 30, giftGiven: 0 };
+    var set = {}; (P.days || []).forEach(function (x) { set[x] = true; });
+    var days = Object.keys(set).sort();
+    var today = d.today;
+    // 연속: 오늘 체크했으면 오늘부터, 아니면 어제부터 거꾸로
+    var cur = set[today] ? today : dAdd(today, -1), streak = 0;
+    while (set[cur]) { streak++; cur = dAdd(cur, -1); }
+    var best = 0, run = 0, prev = null;
+    days.forEach(function (x) { run = (prev && dAdd(prev, 1) === x) ? run + 1 : 1; if (run > best) best = run; prev = x; });
+    var weekCount = days.filter(function (x) { return monOf(x) === monOf(today); }).length;
+    var goal = P.goal || 0, goalWeeks = 0;
+    if (goal) {
+      var byWeek = {};
+      days.forEach(function (x) { var m = monOf(x); byWeek[m] = (byWeek[m] || 0) + 1; });
+      Object.keys(byWeek).forEach(function (m) { if (byWeek[m] >= goal) goalWeeks++; });
+    }
+    var every = P.giftEvery || 30, given = P.giftGiven || 0, total = days.length;
+    var earned = Math.floor(total / every);
+    var gift = { every: every, given: given, earned: earned, pending: earned > given,
+      remain: (Math.max(earned, given) + 1) * every - total };
+    return { set: set, days: days, total: total, streak: streak, best: best, weekCount: weekCount, goal: goal, goalWeeks: goalWeeks, gift: gift };
+  }
+  function badgeList(ps) {
+    var B = [
+      { k: 't1', name: '첫 연습', ok: ps.total >= 1 },
+      { k: 't10', name: '연습 10일', ok: ps.total >= 10 },
+      { k: 't30', name: '연습 30일', ok: ps.total >= 30 },
+      { k: 't50', name: '연습 50일', ok: ps.total >= 50 },
+      { k: 't100', name: '연습 100일', ok: ps.total >= 100 },
+      { k: 's3', name: '3일 연속', ok: ps.best >= 3 },
+      { k: 's7', name: '7일 연속', ok: ps.best >= 7 },
+      { k: 's14', name: '14일 연속', ok: ps.best >= 14 },
+      { k: 's30', name: '30일 연속', ok: ps.best >= 30 }
+    ];
+    if (ps.goal) B.push({ k: 'g1', name: '주간 목표 첫 달성', ok: ps.goalWeeks >= 1 }, { k: 'g4', name: '목표 달성 4주', ok: ps.goalWeeks >= 4 }, { k: 'g12', name: '목표 달성 12주', ok: ps.goalWeeks >= 12 });
+    return B;
+  }
+  function practiceSummaryHTML(d) {
+    var ps = pStats(d), h = '<div class="pstat">';
+    h += '<span class="chip-s' + (ps.streak ? ' hot' : '') + '">🔥 ' + (ps.streak ? ps.streak + '일 연속' : '오늘 시작해요') + '</span>';
+    if (ps.goal) h += '<span class="chip-s' + (ps.weekCount >= ps.goal ? ' ok' : '') + '">' + (ps.weekCount >= ps.goal ? '이번 주 목표 달성!' : '목표까지 ' + (ps.goal - ps.weekCount) + '일') + '</span>';
+    h += '<span class="chip-s gift' + (ps.gift.pending ? ' ok' : '') + '">🎁 ' + (ps.gift.pending ? '선물 받을 차례! 다음 레슨 때 받아요' : '선물까지 ' + ps.gift.remain + '일') + '</span>';
+    return h + '</div>';
+  }
+  function practiceLogCard(d) {
+    var ps = pStats(d), today = d.today, WEEKS = 16;
+    var start = dAdd(monOf(today), -7 * (WEEKS - 1));
+    var h = '<section class="card"><div class="card-head"><h2>연습 기록</h2><span class="small">최근 ' + WEEKS + '주</span></div>';
+    h += '<div class="pnums"><div><b>' + ps.total + '</b><span>누적 연습일</span></div><div><b>' + ps.streak + '</b><span>지금 연속</span></div><div><b>' + ps.best + '</b><span>최고 연속</span></div></div>';
+    h += '<div class="heat" aria-label="최근 ' + WEEKS + '주 연습한 날">';
+    for (var w = 0; w < WEEKS; w++) {
+      h += '<div class="hcol">';
+      for (var i = 0; i < 7; i++) {
+        var ds = dAdd(start, w * 7 + i);
+        h += '<i class="' + (ps.set[ds] ? 'on' : '') + (ds > today ? ' fut' : '') + (ds === today ? ' now' : '') + '" title="' + ds + '"></i>';
+      }
+      h += '</div>';
+    }
+    h += '</div>';
+    var g = ps.gift;
+    var inCycle = g.pending ? g.every : g.every - g.remain;
+    h += '<div class="giftbar"><div class="small">🎁 ' + (g.pending ? '선물 받을 차례예요! 다음 레슨 때 받아요' : '누적 ' + g.every + '일마다 선물 · ' + g.remain + '일 남음') + '</div>' +
+      '<div class="gb"><i style="width:' + Math.round(inCycle / g.every * 100) + '%"></i></div></div>';
+    h += '<div class="badges">' + badgeList(ps).map(function (b) {
+      return '<span class="badge' + (b.ok ? ' on' : '') + '">' + (b.ok ? '★ ' : '') + esc(b.name) + '</span>';
+    }).join('') + '</div></section>';
+    return h;
+  }
+
   function togglePractice(date) {
     var w = S.data.week;
     var day = w.days.filter(function (x) { return x.date === date; })[0];
     if (!day || day.future) return;
-    day.done = !day.done;
-    w.count = w.days.filter(function (x) { return x.done; }).length;
-    renderStudent();
-    apiPost({ action: 'practice', k: S.key, date: date, done: day.done }).catch(function (err) {
-      day.done = !day.done;
+    var d = S.data;
+    if (!d.practice) d.practice = { days: [], goal: 0, giftEvery: 30, giftGiven: 0 };
+    var before = pStats(d), beforeBadges = badgeList(before);
+    function setDay(on) {
+      day.done = on;
       w.count = w.days.filter(function (x) { return x.done; }).length;
+      d.practice.days = d.practice.days.filter(function (x) { return x !== date; });
+      if (on) d.practice.days.push(date);
+    }
+    setDay(!day.done);
+    S.pop = day.done ? date : null;
+    renderStudent();
+    if (day.done) {
+      var after = pStats(d);
+      var newBadge = badgeList(after).filter(function (b, i) { return b.ok && !(beforeBadges[i] && beforeBadges[i].ok); })[0];
+      var list = (d.cheers && d.cheers.length) ? d.cheers : DEFAULT_CHEERS;
+      var msg = after.gift.pending && !before.gift.pending ? '🎁 선물 받을 차례! 다음 레슨 때 받아요'
+        : newBadge ? '★ 새 배지: ' + newBadge.name
+        : (after.goal && after.weekCount === after.goal) ? '이번 주 목표 달성! 🎉'
+        : (after.streak >= 2 ? '🔥 ' + after.streak + '일 연속! ' : '') + list[Math.floor(Math.random() * list.length)];
+      toast(msg);
+    }
+    apiPost({ action: 'practice', k: S.key, date: date, done: day.done }).catch(function (err) {
+      setDay(!day.done);
+      S.pop = null;
       renderStudent();
       toast(err.message || '저장하지 못했어요. 다시 눌러주세요');
     });
@@ -433,6 +529,7 @@
     h += '<div class="stats"><div class="stat dark"><span class="small">총 레슨</span><span class="num">' + (st.total || 0) + '<small> 회</small></span></div>' +
       '<div class="stat"><span class="small">레슨 기간</span><span class="num">' +
       (st.years >= 1 ? st.years + '<small> 년+</small>' : '1<small> 년 미만</small>') + '</span></div></div>';
+    h += practiceLogCard(d);
 
     var rows = d.sessions || [];
     var shown = S.showAll ? rows : rows.slice(0, 5);
@@ -533,24 +630,73 @@
       attendButtons(s, busy) + '</div>';
     h += '<div class="tags"><span class="tag">최근 7일 연습 ' + s.practice + '/7</span>' +
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
+      (s.gift && s.gift.due ? '<span class="due gift">🎁 선물 차례 (누적 ' + s.gift.total + '일)</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '입력 닫기' : '레슨 기록 입력') + '</button>' +
+      (s.gift && s.gift.due ? '<button type="button" class="linkbtn" data-act="gift" data-key="' + esc(s.key) + '">선물 줌</button>' : '') +
       (s.link ? '<a class="linkbtn" href="' + esc(safeUrl(s.link)) + '" target="_blank" rel="noopener">학생 화면 보기</a>' +
         '<button type="button" class="linkbtn" data-act="copy" data-link="' + esc(s.link) + '">학생 링크 복사</button>' : '') + '</div>';
     if (T.open === s.key) h += recordForm(s);
     return h + '</section>';
   }
 
+  // 입력 화면: 회차 고르기(최근 8개 + 예정 + 새 회차) · 곡별 자료 불러오기 · 이전 회차 복사 · 날짜/휴강/수강료
+  function todayISO() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function formRows(s) {
+    var rows = (s.rows || []).slice();
+    if (!rows.length && s.latest) rows.push(Object.assign({ row: '', kind: 'session', date: '', pay: '', fee: '' }, s.latest));
+    return rows;
+  }
+  function rowLabel(r) {
+    var d = r.date ? Number(r.date.slice(5, 7)) + '/' + Number(r.date.slice(8, 10)) + ' (' + ['일', '월', '화', '수', '목', '금', '토'][new Date(r.date + 'T12:00:00').getDay()] + ')' : '날짜 없음';
+    if (r.kind === 'break') return d + ' · 휴강';
+    return (r.no !== null && r.no !== undefined && r.no !== '' ? r.no + '회차' : '회차 없음') + ' · ' + d + (r.kind === 'planned' ? ' · 예정' : '') + (r.date === todayISO() ? ' · 오늘' : '');
+  }
+  function selectedRow(s) {
+    var rows = formRows(s);
+    if (!T.sel) T.sel = {};
+    var v = T.sel[s.key];
+    if (v === 'new') return { row: 'new', kind: 'planned', no: '', date: '', pay: '', fee: '' };
+    var hit = rows.filter(function (r) { return String(r.row) === String(v); })[0];
+    if (hit) return hit;
+    // 기본: 오늘 날짜 줄 → 없으면 가장 최근 수업
+    var today = rows.filter(function (r) { return r.date === todayISO(); })[0];
+    var sessions = rows.filter(function (r) { return r.kind === 'session'; });
+    return today || sessions[sessions.length - 1] || rows[rows.length - 1] || { row: '', kind: 'session', no: '', date: '', pay: '', fee: '' };
+  }
+
   function recordForm(s) {
-    var L = s.latest || {};
-    var warn = s.attended ? '' : '<p class="small" style="margin:0">오늘 출석 전이라 ' + (L.no !== undefined ? L.no + '회차' : '최근 회차') + '에 저장됩니다. 오늘 레슨이면 먼저 출석을 누르세요.</p>';
+    var rows = formRows(s);
+    var L = selectedRow(s);
+    var isNew = L.row === 'new';
+    var isBreak = L.kind === 'break';
+    var lib = (T.data && T.data.library) || [];
+    var warn = (s.upcoming && s.upcoming.isToday && !s.attended && !s.breakToday && L.date !== todayISO())
+      ? '<p class="small" style="margin:0">오늘 레슨 기록이면 먼저 출석을 누르세요. 출석하면 오늘 회차가 목록에 생깁니다.</p>' : '';
     function field(name, label, val, type, hint, area) {
       var input = area
         ? '<textarea name="' + name + '" rows="2">' + esc(val) + '</textarea>'
-        : '<input name="' + name + '" type="' + (type || 'text') + '" value="' + esc(val) + '"' + (type === 'number' ? ' inputmode="numeric"' : '') + (name === 'quick' ? ' placeholder="예: 60,72"' : '') + (name === 'fee' ? ' placeholder="예: 130000"' : '') + '>';
+        : '<input name="' + name + '" type="' + (type || 'text') + '" value="' + esc(val === null || val === undefined ? '' : val) + '"' + (type === 'number' ? ' inputmode="numeric"' : '') + (name === 'quick' ? ' placeholder="예: 60,72"' : '') + (name === 'fee' ? ' placeholder="예: 130000"' : '') + '>';
       return '<label>' + label + (hint ? ' <span class="hint">' + hint + '</span>' : '') + input + '</label>';
     }
-    return '<form class="form" data-key="' + esc(s.key) + '">' + warn +
+    var opts = rows.map(function (r) {
+      return '<option value="' + esc(r.row) + '"' + (String(r.row) === String(L.row) ? ' selected' : '') + '>' + esc(rowLabel(r)) + '</option>';
+    }).join('') + '<option value="new"' + (isNew ? ' selected' : '') + '>+ 새 회차 추가</option>';
+    var libOpts = lib.map(function (x, i) { return '<option value="' + esc(x.song) + '"></option>'; }).join('');
+    var idx = rows.indexOf(L);
+    var prev = isNew ? rows.filter(function (r) { return r.kind !== 'break' && (r.song || r.sheets || r.videos || r.audio); }).slice(-1)[0] : rows.slice(0, idx < 0 ? 0 : idx).filter(function (r) { return r.kind !== 'break' && (r.song || r.sheets || r.videos || r.audio); }).slice(-1)[0];
+
+    return '<form class="form" data-key="' + esc(s.key) + '" data-row="' + esc(L.row) + '" data-no="' + esc(L.no === null || L.no === undefined ? '' : L.no) + '">' +
+      '<label>회차 고르기<select name="rowpick" data-key="' + esc(s.key) + '">' + opts + '</select></label>' + warn +
+      '<div class="three">' + field('no', '회차', isBreak ? '' : L.no, 'number', isNew ? '비우면 자동' : '') + field('date', '날짜', L.date, 'date') +
+      '<label class="check"><input type="checkbox" name="isBreak"' + (isBreak ? ' checked' : '') + '> 휴강</label></div>' +
+      '<div class="tools">' +
+        (prev ? '<button type="button" class="linkbtn" data-act="copyprev" data-prev="' + esc(JSON.stringify({ song: prev.song, tech: prev.tech, sheets: prev.sheets, videos: prev.videos, audio: prev.audio, bpm: prev.bpm, quick: prev.quick })) + '">이전 회차(' + esc(prev.no !== null && prev.no !== undefined ? prev.no + '회차' : '') + ') 곡·자료 가져오기</button>' : '') +
+      '</div>' +
+      (lib.length ? '<label>곡별 자료 목록에서 불러오기 <span class="hint">곡 이름을 치고 고른 뒤 \'불러오기\'</span>' +
+        '<div class="libpick"><input name="libq" list="lib-' + esc(s.key) + '" placeholder="예: Beatles - Blackbird" autocomplete="off">' +
+        '<button type="button" class="linkbtn" data-act="libfill">불러오기</button></div>' +
+        '<datalist id="lib-' + esc(s.key) + '">' + libOpts + '</datalist></label>' : '') +
       field('song', '곡', L.song) +
       field('tech', '테크닉 · 이론', L.tech) +
       field('task', '연습 과제', L.task, '', '', true) +
@@ -559,9 +705,31 @@
       field('videos', '영상 링크', L.videos, '', '한 줄에 하나', true) +
       field('audio', '음원 링크', L.audio, '', '드라이브 MP3 · 한 줄에 하나', true) +
       '<div class="two">' + field('bpm', '원곡 BPM', L.bpm, 'number') + field('quick', '빠른 선택 BPM', L.quick, 'text') + '</div>' +
-      '<div class="two"><label class="check"><input type="checkbox" name="paid"> 이번 회차에 수강료 받음</label>' +
-      field('fee', '수강료(원)', '', 'number') + '</div>' +
-      '<button type="submit" class="primary"' + (T.busy === s.key ? ' disabled' : '') + '>시트에 저장</button></form>';
+      '<div class="two"><label>수강료 받은 날 <span class="hint">비우면 없음</span><span class="payrow"><input name="payDate" type="date" value="' + esc(L.pay || '') + '">' +
+        '<button type="button" class="linkbtn" data-act="paytoday">오늘</button></span></label>' +
+      field('fee', '수강료(원)', L.fee, 'number') + '</div>' +
+      '<button type="submit" class="primary"' + (T.busy === s.key ? ' disabled' : '') + '>' + (isNew ? '새 회차로 저장' : '이 회차에 저장') + '</button></form>';
+  }
+
+  // 링크 칸: 이미 있는 줄은 두고 없는 줄만 덧붙임
+  function addLines(el, text) {
+    if (!el || !text) return;
+    var have = el.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    String(text).split('\n').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) { if (have.indexOf(x) < 0) have.push(x); });
+    el.value = have.join('\n');
+  }
+  function fillFromItem(form, it, mode) {
+    var f = form.elements;
+    if (mode === 'lib') {
+      var cur = f.song.value.trim();
+      if (cur.toLowerCase().indexOf(it.song.toLowerCase()) < 0) f.song.value = cur ? cur + ' / ' + it.song : it.song;
+    } else {
+      if (!f.song.value.trim()) f.song.value = it.song || '';
+      if (!f.tech.value.trim()) f.tech.value = it.tech || '';
+    }
+    addLines(f.sheets, it.sheets); addLines(f.videos, it.videos); addLines(f.audio, it.audio);
+    if (!String(f.bpm.value).trim() && it.bpm) f.bpm.value = it.bpm;
+    if (!f.quick.value.trim() && it.quick) f.quick.value = it.quick;
   }
 
   function doSkip(key) {
@@ -585,16 +753,21 @@
   function doRecord(form) {
     var key = form.getAttribute('data-key');
     var f = form.elements;
+    var row = form.getAttribute('data-row');
     var body = {
       action: 'record', admin: T.key, k: key,
       song: f.song.value, tech: f.tech.value, task: f.task.value,
       sheets: f.sheets.value, videos: f.videos.value, audio: f.audio.value,
-      bpm: f.bpm.value, quick: f.quick.value, msg: f.msg.value, paid: f.paid.checked, fee: f.fee.value
+      bpm: f.bpm.value, quick: f.quick.value, msg: f.msg.value,
+      no: f.no.value, date: f.date.value, isBreak: f.isBreak.checked,
+      payDate: f.payDate.value, fee: f.fee.value
     };
+    if (row) { body.row = row; if (row !== 'new') body.expectNo = form.getAttribute('data-no'); }
+    if (row === 'new' && !f.date.value) { toast('새 회차는 날짜를 넣어주세요'); return; }
     T.busy = key; renderTeacher();
     apiPost(body).then(function (j) {
-      toast(j.no + '회차에 저장했어요');
-      T.busy = null; T.open = null;
+      toast(j.isBreak ? '휴강으로 저장했어요' : (j.no !== null && j.no !== undefined ? j.no + '회차에 저장했어요' : '저장했어요'));
+      T.busy = null; T.open = null; if (T.sel) delete T.sel[key];
       return loadTeacher(true);
     }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
   }
@@ -633,7 +806,25 @@
       case 'scope': T.scope = b.getAttribute('data-v'); T.open = null; loadTeacher(); break;
       case 'attend': doAttend(b.getAttribute('data-key')); break;
       case 'skip': doSkip(b.getAttribute('data-key')); break;
+      case 'gift':
+        var gk = b.getAttribute('data-key');
+        T.busy = gk; renderTeacher();
+        apiPost({ action: 'gift', admin: T.key, k: gk }).then(function (j) {
+          toast('선물 준 것으로 기록했어요 (총 ' + j.given + '번). 마스터 시트 [학생] J열에서 고칠 수 있어요');
+          T.busy = null; return loadTeacher(true);
+        }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
+        break;
       case 'form': var k = b.getAttribute('data-key'); T.open = T.open === k ? null : k; renderTeacher(); break;
+      case 'paytoday': var pf = b.closest('form'); pf.elements.payDate.value = todayISO(); break;
+      case 'copyprev':
+        try { fillFromItem(b.closest('form'), JSON.parse(b.getAttribute('data-prev')), 'prev'); toast('이전 회차 곡·자료를 넣었어요 (빈칸·없는 링크만)'); } catch (er) {}
+        break;
+      case 'libfill':
+        var lf = b.closest('form'), q = lf.elements.libq.value.trim().toLowerCase();
+        var item = ((T.data && T.data.library) || []).filter(function (x) { return x.song.toLowerCase() === q; })[0];
+        if (!item) { toast('목록에 있는 곡 이름을 골라주세요'); break; }
+        fillFromItem(lf, item, 'lib'); lf.elements.libq.value = ''; toast(item.song + ' 자료를 넣었어요');
+        break;
       case 'copy':
         var link = b.getAttribute('data-link');
         if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { toast('학생 링크를 복사했어요'); }, function () { toast(link); });
@@ -663,6 +854,14 @@
     }
     if (e.target.classList.contains('seek') && isFinite(audio.duration) && audioUrls[tkey(S.track)]) {
       audio.currentTime = e.target.value / 1000 * audio.duration;
+    }
+  });
+
+  $app.addEventListener('change', function (e) {
+    if (e.target.name === 'rowpick') {
+      if (!T.sel) T.sel = {};
+      T.sel[e.target.getAttribute('data-key')] = e.target.value;
+      renderTeacher();
     }
   });
 
@@ -749,8 +948,15 @@
     };
     var teacherStudents = [
       { key: 'demo-g', name: 'ㄱ', time: '14:00', next: 108, attended: false, practice: 2, upcoming: { label: '11/16 (월)', time: '14:00', no: 108, isToday: false },
-        pass: { done: 3, total: 4, payDue: false }, link: '?demo=1&view=student',
-        latest: { no: 107, song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72' } },
+        pass: { done: 3, total: 4, payDue: false }, link: '?demo=1&view=student', gift: { total: 31, every: 30, given: 0, due: true },
+        latest: { no: 107, song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72' },
+        rows: [
+          { row: 10, no: 105, kind: 'session', date: '2026-10-26', pay: '2026-10-26', fee: 130000, song: 'Stand by Me', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' },
+          { row: 11, no: null, kind: 'break', date: '2026-11-02', pay: '', fee: '', song: '', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' },
+          { row: 12, no: 106, kind: 'session', date: '2026-11-09', pay: '', fee: '', song: '밤양갱', tech: '', task: '', sheets: 'https://example.com/a', videos: '', audio: '', bpm: 84, quick: '', msg: '' },
+          { row: 13, no: 107, kind: 'session', date: '2026-11-16', pay: '', fee: '', song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72', msg: '' },
+          { row: 14, no: 108, kind: 'planned', date: '2026-11-23', pay: '', fee: '', song: '', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' }
+        ] },
       { key: 'demo-b', name: '학생 B (예시)', time: '16:00', next: 24, attended: true, practice: 5, upcoming: { label: '11/21 (토)', time: '16:00', no: 25, isToday: false },
         pass: { done: 4, total: 4, payDue: true }, link: '',
         latest: { no: 24, song: '[곡]', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '' } },
@@ -784,11 +990,17 @@
     function later(v) { return new Promise(function (res) { setTimeout(function () { res(v); }, 250); }); }
     return {
       get: function (q) {
-        if (q.action === 'student') { student.week = week(); return later(JSON.parse(JSON.stringify(student))); }
+        if (q.action === 'student') {
+          student.week = week();
+          var pd = Object.keys(practice).filter(function (k) { return practice[k]; });
+          for (var di = 3; di < 40; di++) { if (di % 3 !== 0 && di !== 7) { var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - di); pd.push(ds(dd)); } }
+          student.practice = { days: pd, goal: 3, giftEvery: 30, giftGiven: 0 };
+          return later(JSON.parse(JSON.stringify(student)));
+        }
         if (q.action === 'audio') return later({ ok: true, mime: 'audio/wav', data: metronomeWav(84, 32) });
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
-            scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)) });
+            scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
         }
         return Promise.reject(new Error('알 수 없는 요청'));
       },
