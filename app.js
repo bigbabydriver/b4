@@ -80,6 +80,14 @@
     $app.innerHTML = '<div class="center-msg"><div class="spinner" aria-hidden="true"></div><p>불러오는 중…</p></div>';
   }
 
+  // 지난번 화면 먼저 보여주기: 받은 내용을 이 기기에만 저장해 두었다가 다음에 열 때 바로 보여줌
+  function cacheGet(k) { try { var v = localStorage.getItem('b4c_' + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function cacheSet(k, d) { try { localStorage.setItem('b4c_' + k, JSON.stringify(d)); } catch (e) {} }
+  var $sync = document.createElement('div');
+  $sync.className = 'sync-pill'; $sync.setAttribute('role', 'status'); $sync.hidden = true;
+  document.body.appendChild($sync);
+  function syncPill(text) { if (text) { $sync.textContent = text; $sync.hidden = false; } else $sync.hidden = true; }
+
   /* =========================================================
    * 학생 화면
    * ======================================================= */
@@ -99,13 +107,20 @@
 
   function startStudent(key) {
     S.key = key;
-    loading();
+    var cached = cacheGet('s_' + key);
+    if (cached) {
+      S.data = cached; S.stale = true;
+      S.bpm = (cached.materials || {}).bpm || null;
+      renderStudent(); syncPill('업데이트 중…');
+    } else loading();
     apiGet({ action: 'student', k: key }).then(function (d) {
-      S.data = d;
+      S.data = d; S.stale = false;
       var m = d.materials || {};
-      S.bpm = m.bpm || null;
-      renderStudent();
+      if (!cached || S.bpm === null) S.bpm = m.bpm || null;
+      cacheSet('s_' + key, d);
+      renderStudent(); syncPill('');
     }).catch(function (err) {
+      if (cached) { syncPill('지난 내용 · 연결 확인 필요'); return; }
       message('열 수 없어요', esc(err.message) + '<br>선생님께 받은 링크로 다시 열어주세요.',
         '<button class="primary" style="padding:0 24px" data-act="retry">다시 시도</button>');
     });
@@ -438,6 +453,7 @@
   function togglePractice(date) {
     var w = S.data.week;
     var day = w.days.filter(function (x) { return x.date === date; })[0];
+    if (S.stale) { toast('새 내용을 불러오는 중이에요. 잠시 후 눌러주세요'); return; }
     if (!day || day.date !== S.data.today) return;   // 연습 체크는 그날만
     var d = S.data;
     if (!d.practice) d.practice = { days: [], goal: 0, giftEvery: 24, giftGiven: 0 };
@@ -589,10 +605,16 @@
   }
 
   function loadTeacher(keepScreen) {
-    if (!keepScreen) loading();
-    return apiGet({ action: 'admin', admin: T.key, scope: T.scope }).then(function (d) {
-      T.data = d; renderTeacher();
+    var ck = 't_' + T.scope, cached = keepScreen ? null : cacheGet(ck);
+    if (cached) { T.data = cached; T.stale = true; renderTeacher(); syncPill('업데이트 중…'); }
+    else if (!keepScreen) loading();
+    var scope = T.scope;
+    return apiGet({ action: 'admin', admin: T.key, scope: scope }).then(function (d) {
+      cacheSet('t_' + scope, d);
+      if (scope !== T.scope) return;          // 그 사이 보기를 바꿨으면 무시
+      T.data = d; T.stale = false; renderTeacher(); syncPill('');
     }).catch(function (err) {
+      if (cached) { syncPill('지난 내용 · 연결 확인 필요'); return; }
       message('열 수 없어요', esc(err.message), '<button class="primary" style="padding:0 24px" data-act="retry">다시 시도</button>');
     });
   }
@@ -670,10 +692,10 @@
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
-    h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '입력 닫기' : '레슨 기록 입력') + '</button>' +
+    h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
       (s.gift && s.gift.due ? '<button type="button" class="linkbtn" data-act="gift" data-key="' + esc(s.key) + '">선물 줌</button>' : '') +
-      (s.link ? '<a class="linkbtn" href="' + esc(safeUrl(s.link)) + '" target="_blank" rel="noopener">학생 화면 보기</a>' +
-        '<button type="button" class="linkbtn" data-act="copy" data-link="' + esc(s.link) + '">학생 링크 복사</button>' : '') + '</div>';
+      (s.link ? '<a class="linkbtn" href="' + esc(safeUrl(s.link)) + '" target="_blank" rel="noopener">학생 화면</a>' +
+        '<button type="button" class="linkbtn" data-act="copy" data-link="' + esc(s.link) + '">학생 링크</button>' : '') + '</div>';
     if (T.open === s.key) h += recordForm(s);
     return h + '</section>';
   }
@@ -817,6 +839,7 @@
     var b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
     var act = b.getAttribute('data-act');
+    if (T.stale && ['attend', 'skip', 'gift', 'form'].indexOf(act) >= 0) { toast('새 내용을 불러오는 중이에요. 잠시 후 눌러주세요'); return; }
     switch (act) {
       case 'retry': location.reload(); break;
       case 'tab': S.tab = b.getAttribute('data-tab'); S.openRow = null; S.prepOpen = false; renderStudent(); window.scrollTo(0, 0); break;

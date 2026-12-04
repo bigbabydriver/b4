@@ -331,3 +331,10 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 .tp-st.wait { color: var(--accent); }
 .guide-foot { text-align: center; margin: 4px 0 0; font-size: 14px; }
 .guide-foot a { color: var(--muted); font-weight: 600; text-underline-offset: 3px; }
+
+/* 지난번 화면을 보여주는 동안 '업데이트 중' 표시 */
+.sync-pill { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 104px); left: 50%; transform: translateX(-50%); z-index: 50; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; background: rgba(23,25,30,.88); color: #fff; pointer-events: none; }
+.sync-pill[hidden] { display: none; }
+/* 버튼과 링크(학생 화면 보기)가 섞여도 한 줄로 맞춤 */
+.links { align-items: center; }
+.linkbtn { display: inline-flex; align-items: center; line-height: 1.2; color: inherit; font-family: inherit; cursor: pointer; }
