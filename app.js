@@ -188,7 +188,12 @@
         ' aria-label="' + x.label + '요일 ' + (x.done ? '연습함' : '연습 안 함') + '"' + (x.date !== d.today ? ' disabled' : '') + '>' +
         '<span class="w">' + x.label + '</span><span class="d">' + esc(x.day) + '</span></button>';
     });
-    h += '</div></section>';
+    h += '</div>';
+    // 반복연습 타이머 (별도 앱: bigbabydriver.github.io/repeat-timer)
+    h += '<a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
+      '<span class="ic timer">반복</span><span class="txt"><b>반복연습 타이머</b>' +
+      '<span class="small">준비·연습·휴식 세트 반복 + 메트로놈</span></span>' + ICON.chev + '</a>';
+    h += '</section>';
     S.pop = null;
 
     // 자료

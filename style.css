@@ -90,6 +90,9 @@ a { color: inherit; }
 .res .ic { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 700; }
 .res .ic.pdf { background: var(--accent-soft); color: var(--accent-ink); }
 .res .ic.vid { background: var(--teal-soft); color: var(--teal); }
+/* 반복연습 타이머 앱 아이콘과 같은 모양: 먹색 + 밝은 글자 + 주황 밑줄 */
+.res .ic.timer { background: var(--ink); color: var(--ground); font-size: 13px; font-weight: 700; letter-spacing: -0.3px; flex-direction: column; gap: 3px; }
+.res .ic.timer::after { content: ""; width: 14px; height: 2px; border-radius: 2px; background: var(--accent); }
 .res .txt { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0; }
 .res .txt b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .subhead { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 2px 0; }
