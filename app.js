@@ -630,11 +630,13 @@
     var attended = list.filter(function (s) { return s.attended; }).length;
     var h = header('<span class="pill dark">선생님</span>') + '<div class="stack">';
     h += '<section class="title"><span class="eyebrow">' + esc(d.todayLabel) + '</span><h1>' +
-      (T.scope === 'today' ? '오늘 레슨 <span class="num" style="color:#5B5F68">' + attended + '/' + list.length + '</span>' : '전체 학생 <span class="num" style="color:#5B5F68">' + list.length + '</span>') +
+      (T.view === 'lib' ? '곡별 자료' : T.scope === 'today' ? '오늘 레슨 <span class="num" style="color:#5B5F68">' + attended + '/' + list.length + '</span>' : '전체 학생 <span class="num" style="color:#5B5F68">' + list.length + '</span>') +
       '</h1></section>';
     h += '<div class="seg" role="group" aria-label="보기">' +
-      '<button type="button" data-act="scope" data-v="today" aria-pressed="' + (T.scope === 'today') + '">오늘 레슨</button>' +
-      '<button type="button" data-act="scope" data-v="all" aria-pressed="' + (T.scope === 'all') + '">전체 학생</button></div>';
+      '<button type="button" data-act="scope" data-v="today" aria-pressed="' + (T.scope === 'today' && T.view !== 'lib') + '">오늘 레슨</button>' +
+      '<button type="button" data-act="scope" data-v="all" aria-pressed="' + (T.scope === 'all' && T.view !== 'lib') + '">전체 학생</button>' +
+      '<button type="button" data-act="libview" aria-pressed="' + (T.view === 'lib') + '">곡별 자료</button></div>';
+    if (T.view === 'lib') { $app.innerHTML = h + libraryView() + '</div>'; return; }
 
     var ga = d.giftAlerts || [];
     if (ga.length) {
@@ -652,6 +654,64 @@
     }
     list.forEach(function (s) { h += teacherCard(s); });
     $app.innerHTML = h + '</div>';
+  }
+
+  /* ---------- 선생님 화면 '곡별 자료': 앱에서 곡별 자료 목록 고치기·추가 ---------- */
+  function libraryView() {
+    if (!T.lib) return '<section class="card"><p class="empty">곡별 자료 목록을 불러오는 중…</p></section>';
+    var q = (T.libQ || '').trim().toLowerCase();
+    var items = T.lib.filter(function (x) { return !q || x.song.toLowerCase().indexOf(q) >= 0; });
+    var h = '<section class="card lib">' +
+      '<div class="libtop"><input class="search-input" name="libsearch" placeholder="곡 이름 검색 (예: Beatles)" value="' + esc(T.libQ || '') + '" autocomplete="off">' +
+      '<button type="button" class="linkbtn" data-act="libnew">+ 새 곡</button></div>' +
+      '<p class="small">' + items.length + '곡' + (q ? ' 찾음' : '') + ' · 곡을 누르면 고칠 수 있어요</p>';
+    if (T.libEdit === 'new') h += libForm({ row: 'new', song: T.libQ || '', sheets: '', videos: '', audio: '', bpm: '', quick: '' });
+    items.slice(0, 80).forEach(function (x) {
+      if (String(T.libEdit) === String(x.row)) { h += libForm(x); return; }
+      var n = (x.sheets ? 1 : 0) + (x.videos ? 1 : 0) + (x.audio ? 1 : 0);
+      h += '<button type="button" class="lib-row" data-act="libedit" data-row="' + x.row + '"><span>' + esc(x.song) + '</span>' +
+        '<span class="small">' + ['악보', '영상', '음원'].filter(function (k, i) { return [x.sheets, x.videos, x.audio][i]; }).join('·') + (n ? '' : '자료 없음') + (x.bpm ? ' · ' + esc(x.bpm) : '') + '</span></button>';
+    });
+    if (items.length > 80) h += '<p class="small">검색어를 넣으면 나머지 곡도 찾을 수 있어요</p>';
+    return h + '</section>';
+  }
+  function libForm(x) {
+    function f(name, label, val, area, hint) {
+      return '<label>' + label + (hint ? ' <span class="hint">' + hint + '</span>' : '') +
+        (area ? '<textarea name="' + name + '" rows="2">' + esc(val) + '</textarea>'
+              : '<input name="' + name + '" value="' + esc(val === null || val === undefined ? '' : val) + '"' + (name === 'bpm' ? ' inputmode="numeric"' : '') + '>') + '</label>';
+    }
+    return '<form class="form libform" data-row="' + esc(x.row) + '" data-song="' + esc(x.row === 'new' ? '' : x.song) + '">' +
+      f('song', '곡', x.song, false, '아티스트 - 곡 제목') +
+      f('sheets', '악보 링크', x.sheets, true, '한 줄에 하나 · "제목 | 주소" 가능') +
+      f('videos', '영상 링크', x.videos, true, '한 줄에 하나') +
+      f('audio', '음원 링크', x.audio, true, '드라이브 MP3 · 한 줄에 하나') +
+      '<div class="two">' + f('bpm', '원곡 BPM', x.bpm) + f('quick', '빠른 선택 BPM', x.quick, false, '예: 60,72') + '</div>' +
+      '<div class="two"><button type="submit" class="primary"' + (T.busy === 'lib' ? ' disabled' : '') + '>' + (x.row === 'new' ? '새 곡 저장' : '저장') + '</button>' +
+      '<button type="button" class="ghost" data-act="libcancel">닫기</button></div></form>';
+  }
+  function loadLibrary() {
+    return apiGet({ action: 'library', admin: T.key }).then(function (j) {
+      T.lib = j.items || []; if (T.view === 'lib') renderTeacher();
+    }).catch(function (err) { toast(err.message); });
+  }
+  function saveLibrary(form) {
+    var f = form.elements, row = form.getAttribute('data-row');
+    var body = { action: 'libsave', admin: T.key, row: row, song: f.song.value, sheets: f.sheets.value, videos: f.videos.value,
+      audio: f.audio.value, bpm: f.bpm.value, quick: f.quick.value };
+    if (row !== 'new') body.expectSong = form.getAttribute('data-song');
+    T.busy = 'lib'; renderTeacher();
+    apiPost(body).then(function () {
+      toast('곡별 자료 목록에 저장했어요');
+      T.busy = null; T.libEdit = null;
+      // 레슨 기록 '불러오기' 목록에도 바로 반영
+      var it = { song: body.song.trim(), sheets: body.sheets.trim(), videos: body.videos.trim(), audio: body.audio.trim(), bpm: body.bpm, quick: body.quick.trim() };
+      if (T.data) {
+        var L = (T.data.library || []).filter(function (x) { return x.song !== form.getAttribute('data-song') && x.song !== it.song; });
+        L.push(it); L.sort(function (a, b) { return a.song.localeCompare(b.song); }); T.data.library = L;
+      }
+      return loadLibrary();
+    }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
   }
 
   // 학생 카드 이름 아래: 다음 수업 날짜·요일·시간·회차
@@ -845,7 +905,7 @@
     var b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
     var act = b.getAttribute('data-act');
-    if (T.stale && ['attend', 'skip', 'gift', 'form'].indexOf(act) >= 0) { toast('새 내용을 불러오는 중이에요. 잠시 후 눌러주세요'); return; }
+    if (T.stale && ['attend', 'skip', 'gift', 'form', 'libnew', 'libedit'].indexOf(act) >= 0) { toast('새 내용을 불러오는 중이에요. 잠시 후 눌러주세요'); return; }
     switch (act) {
       case 'retry': location.reload(); break;
       case 'tab': S.tab = b.getAttribute('data-tab'); S.openRow = null; S.prepOpen = false; renderStudent(); window.scrollTo(0, 0); break;
@@ -870,7 +930,11 @@
         var i = Number(b.getAttribute('data-i'));
         if (i !== S.track) { audio.pause(); S.playing = false; S.track = i; if (audioUrls[tkey(i)]) audio.src = audioUrls[tkey(i)]; renderStudent(); }
         break;
-      case 'scope': T.scope = b.getAttribute('data-v'); T.open = null; loadTeacher(); break;
+      case 'scope': T.scope = b.getAttribute('data-v'); T.open = null; T.view = null; loadTeacher(); break;
+      case 'libview': T.view = 'lib'; T.libEdit = null; renderTeacher(); loadLibrary(); break;
+      case 'libedit': T.libEdit = b.getAttribute('data-row'); renderTeacher(); break;
+      case 'libnew': T.libEdit = 'new'; renderTeacher(); break;
+      case 'libcancel': T.libEdit = null; renderTeacher(); break;
       case 'attend': doAttend(b.getAttribute('data-key')); break;
       case 'skip': doSkip(b.getAttribute('data-key')); break;
       case 'giftmore': var gm = b.getAttribute('data-key'); T.giftOpen = T.giftOpen === gm ? null : gm; renderTeacher(); break;
@@ -925,6 +989,16 @@
     }
   });
 
+  $app.addEventListener('input', function (e) {
+    if (e.target.name === 'libsearch') {
+      T.libQ = e.target.value;
+      var pos = e.target.selectionStart;
+      renderTeacher();
+      var el = $app.querySelector('input[name="libsearch"]');
+      if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (er) {} }
+    }
+  });
+
   $app.addEventListener('change', function (e) {
     if (e.target.name === 'rowpick') {
       if (!T.sel) T.sel = {};
@@ -949,6 +1023,7 @@
     var form = e.target.closest('form.form');
     if (!form) return;
     e.preventDefault();
+    if (form.classList.contains('libform')) { saveLibrary(form); return; }
     doRecord(form);
   });
 
@@ -1081,6 +1156,7 @@
           return later(JSON.parse(JSON.stringify(student)));
         }
         if (q.action === 'audio') return later({ ok: true, mime: 'audio/wav', data: metronomeWav(84, 32) });
+        if (q.action === 'library') return later({ ok: true, items: [{ row: 2, song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { row: 3, song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }, { row: 4, song: '산울림 - 개구장이', sheets: '', videos: '', audio: '', bpm: '', quick: '' }] });
         if (q.action === 'row') return later({ row: Number(q.row), no: Number(q.row) - 2, kind: 'session', date: '2024-03-0' + (Number(q.row) === 2 ? '2' : '9'), pay: '', fee: '', song: '예시 곡 (예전 회차)', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' });
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
@@ -1090,6 +1166,7 @@
       },
       post: function (b) {
         if (b.action === 'practice') { practice[b.date] = b.done; return later({ ok: true }); }
+        if (b.action === 'libsave') return later({ ok: true, row: b.row });
         var s = teacherStudents.filter(function (x) { return x.key === b.k; })[0];
         if (b.action === 'skip' && s) { s.breakToday = !s.breakToday; return later({ ok: true, breakOn: s.breakToday }); }
         if (b.action === 'attend' && s) { s.attended = true; s.pass.done = Math.min(4, s.pass.done + 1); s.pass.payDue = s.pass.done >= 4; return later({ ok: true, no: s.next }); }

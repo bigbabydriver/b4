@@ -341,3 +341,12 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 /* 버튼과 링크(학생 화면 보기)가 섞여도 한 줄로 맞춤 */
 .links { align-items: center; }
 .linkbtn { display: inline-flex; align-items: center; line-height: 1.2; color: inherit; font-family: inherit; cursor: pointer; }
+
+/* 선생님 화면 '곡별 자료' */
+.seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lib { gap: 10px; }
+.libtop { display: flex; gap: 10px; align-items: center; }
+.libtop .search-input { flex: 1; min-width: 0; }
+.lib-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--ground); font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.libform { border: 1px solid var(--line); border-radius: 16px; padding: 14px; background: var(--card); }
+.ghost { height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
