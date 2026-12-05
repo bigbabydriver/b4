@@ -751,7 +751,7 @@
     var idx = rows.indexOf(L);
     var prev = isNew ? rows.filter(function (r) { return r.kind !== 'break' && (r.song || r.sheets || r.videos || r.audio); }).slice(-1)[0] : rows.slice(0, idx < 0 ? 0 : idx).filter(function (r) { return r.kind !== 'break' && (r.song || r.sheets || r.videos || r.audio); }).slice(-1)[0];
 
-    return '<form class="form" data-key="' + esc(s.key) + '" data-row="' + esc(L.row) + '" data-no="' + esc(L.no === null || L.no === undefined ? '' : L.no) + '">' +
+    return '<form class="form" data-key="' + esc(s.key) + '" data-row="' + esc(L.row) + '" data-no="' + esc(L.no === null || L.no === undefined ? '' : L.no) + '"' + (L.lite ? ' data-lite="1"' : '') + '>' +
       '<label>회차 고르기<select name="rowpick" data-key="' + esc(s.key) + '">' + opts + '</select></label>' + warn +
       '<div class="three">' + field('no', '회차', isBreak ? '' : L.no, 'number', isNew ? '비우면 자동' : '') + field('date', '날짜', L.date, 'date') +
       '<label class="check"><input type="checkbox" name="isBreak"' + (isBreak ? ' checked' : '') + '> 휴강</label></div>' +
@@ -819,6 +819,7 @@
     var key = form.getAttribute('data-key');
     var f = form.elements;
     var row = form.getAttribute('data-row');
+    if (form.getAttribute('data-lite') === '1') { toast('회차 내용을 불러오는 중이에요. 잠시 후 저장해주세요'); return; }
     var body = {
       action: 'record', admin: T.key, k: key,
       song: f.song.value, tech: f.tech.value, task: f.task.value,
@@ -927,7 +928,19 @@
   $app.addEventListener('change', function (e) {
     if (e.target.name === 'rowpick') {
       if (!T.sel) T.sel = {};
-      T.sel[e.target.getAttribute('data-key')] = e.target.value;
+      var pk = e.target.getAttribute('data-key'), pv = e.target.value;
+      T.sel[pk] = pv;
+      var st = ((T.data && T.data.students) || []).filter(function (x) { return x.key === pk; })[0];
+      var hit = st && (st.rows || []).filter(function (r) { return String(r.row) === pv; })[0];
+      if (hit && hit.lite) {
+        // 예전 회차: 고를 때 그 줄 내용을 따로 불러옴
+        T.busy = pk; renderTeacher();
+        apiGet({ action: 'row', admin: T.key, k: pk, row: pv }).then(function (full) {
+          var i = st.rows.indexOf(hit); if (i >= 0) st.rows[i] = full;
+          T.busy = null; renderTeacher();
+        }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
+        return;
+      }
       renderTeacher();
     }
   });
@@ -1019,6 +1032,8 @@
         pass: { done: 3, total: 4, payDue: false }, link: '?demo=1&view=student', gift: { weeks: 3, months: 0, every: 24, given: 2, due: true, pending: ['11/23~11/29 6일 연습'], all: ['10/26~11/1 6일 연습', '11/9~11/15 6일 연습', '11/23~11/29 6일 연습'] }, pdays: (function () { var o = [], t = new Date(); for (var i = 0; i < 35; i++) { if (i % 4 !== 2) { var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i); o.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2)); } } return o.sort(); })(), ptotal: 88,
         latest: { no: 107, song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72' },
         rows: [
+          { row: 2, no: 0, kind: 'session', date: '2024-03-02', lite: true },
+          { row: 3, no: 1, kind: 'session', date: '2024-03-09', lite: true },
           { row: 10, no: 105, kind: 'session', date: '2026-10-26', pay: '2026-10-26', fee: 130000, song: 'Stand by Me', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' },
           { row: 11, no: null, kind: 'break', date: '2026-11-02', pay: '', fee: '', song: '', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' },
           { row: 12, no: 106, kind: 'session', date: '2026-11-09', pay: '', fee: '', song: '밤양갱', tech: '', task: '', sheets: 'https://example.com/a', videos: '', audio: '', bpm: 84, quick: '', msg: '' },
@@ -1066,6 +1081,7 @@
           return later(JSON.parse(JSON.stringify(student)));
         }
         if (q.action === 'audio') return later({ ok: true, mime: 'audio/wav', data: metronomeWav(84, 32) });
+        if (q.action === 'row') return later({ row: Number(q.row), no: Number(q.row) - 2, kind: 'session', date: '2024-03-0' + (Number(q.row) === 2 ? '2' : '9'), pay: '', fee: '', song: '예시 곡 (예전 회차)', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' });
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
             scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), giftAlerts: [{ key: 'demo-g', name: 'ㄱ', items: ['11/23~11/29 6일 연습'] }], library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
