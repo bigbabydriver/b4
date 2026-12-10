@@ -146,8 +146,13 @@
       (L ? esc(L.no + '회차 · ' + L.dateLabel) : '아직 레슨 기록이 없어요') +
       '</span><h1>이번 주 레슨 노트</h1></section>';
 
+    // 수업 종료된 학생: 안내만 띄우고 다음 수업·연습 체크는 숨김 (기록·자료는 그대로 볼 수 있음)
+    if (d.ended) {
+      h += '<section class="card ended-note"><b>수업이 종료되었습니다</b><span class="small">지난 레슨 기록과 자료는 계속 볼 수 있어요.</span></section>';
+    }
+
     // 다음 수업 날짜
-    var N = d.next;
+    var N = d.ended ? null : d.next;
     if (N) {
       h += '<section class="card next-lesson"><span class="label">다음 수업</span>' +
         '<span class="when"><b>' + (N.isToday ? '오늘 · ' : '') + esc(N.label) + '</b>' +
@@ -173,6 +178,11 @@
     // 연습 체크
     var w = d.week;
     var gp = pStats(d).gift;
+    if (d.ended) {
+      h += '<section class="card"><a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
+        '<span class="ic timer">반복</span><span class="txt"><b>반복연습 타이머</b>' +
+        '<span class="small">준비·연습·휴식 세트 반복 + 메트로놈</span></span>' + ICON.chev + '</a></section>';
+    } else {
     if (gp.pending) {
       var isNow = gp.pendingList.some(function (e) { return e.start === gp.curStart; });
       h += '<section class="card gift-banner"><div class="gb-t">🎁 ' + (isNow && gp.pendingList.length === 1 ? '이번' : '지난') + ' 레슨 기간 6일 연습 달성!</div>' +
@@ -194,6 +204,7 @@
       '<span class="ic timer">반복</span><span class="txt"><b>반복연습 타이머</b>' +
       '<span class="small">준비·연습·휴식 세트 반복 + 메트로놈</span></span>' + ICON.chev + '</a>';
     h += '</section>';
+    }
     S.pop = null;
 
     // 자료
@@ -203,7 +214,7 @@
       h += '<p class="empty">아직 등록된 자료가 없어요.</p>';
     }
     h += fileRows(m);
-    var P = d.prep, prepAudio = S.prepOpen && P && P.mat && P.mat.audio.length;
+    var P = d.ended ? null : d.prep, prepAudio = S.prepOpen && P && P.mat && P.mat.audio.length;
     if (m.audio.length) {
       h += '<div class="subhead"><b>연습 음원</b><span class="small">음정은 그대로, 속도만 조절</span></div>';
       if (prepAudio) {
@@ -227,7 +238,7 @@
     }
 
     // 레슨 진행
-    var p = d.pass;
+    var p = d.ended ? null : d.pass;
     if (p) {
       h += '<section class="card"><div class="card-head"><h2>레슨 진행</h2>' +
         '<span class="big">' + p.done + '<small> / ' + p.total + '</small></span></div><div class="bars">';
@@ -647,7 +658,16 @@
         }).join('') + '</section>';
     }
 
-    if (!list.length) {
+    // 시범레슨·특강 등 [일정] 탭에 적은 오늘 일정 (표시만)
+    var ev = T.scope === 'today' ? (d.events || []) : [];
+    if (ev.length) {
+      h += '<section class="card events"><div class="ev-t">오늘 일정</div>' + ev.map(function (e) {
+        return '<div class="ev-row"><b class="ev-time">' + esc(e.time || '') + '</b><span><b>' + esc(e.name) + '</b>' +
+          (e.memo ? '<span class="small"> ' + esc(e.memo) + '</span>' : '') + '</span></div>';
+      }).join('') + '</section>';
+    }
+
+    if (!list.length && !ev.length) {
       h += '<section class="card"><p class="empty">' + (T.scope === 'today'
         ? '오늘 요일로 등록된 학생이 없어요. 보강 레슨은 "전체 학생"에서 출석 처리하세요.'
         : '[학생] 탭에 사용 체크된 학생이 없어요.') + '</p></section>';
@@ -1160,7 +1180,7 @@
         if (q.action === 'row') return later({ row: Number(q.row), no: Number(q.row) - 2, kind: 'session', date: '2024-03-0' + (Number(q.row) === 2 ? '2' : '9'), pay: '', fee: '', song: '예시 곡 (예전 회차)', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' });
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
-            scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), giftAlerts: [{ key: 'demo-g', name: 'ㄱ', items: ['11/23~11/29 6일 연습'] }], library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
+            scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), events: [{ time: '16:00', name: '시범레슨 · ㄱㅁㄱ', memo: '통기타 처음' }, { time: '20:00', name: '특강 · 코드 보이싱', memo: '작업실' }], giftAlerts: [{ key: 'demo-g', name: 'ㄱ', items: ['11/23~11/29 6일 연습'] }], library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
         }
         return Promise.reject(new Error('알 수 없는 요청'));
       },
