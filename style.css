@@ -355,7 +355,7 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 .events { gap: 8px; background: var(--blue-soft, #EEF1F8); border-color: #C9D3EA; }
 .ev-t { font-weight: 700; color: #1E3A8A; }
 .ev-row { display: flex; gap: 12px; align-items: baseline; padding-top: 8px; border-top: 1px solid #C9D3EA; font-size: 15px; }
-.ev-time { min-width: 48px; font-family: var(--display, inherit); color: #1E3A8A; }
+.ev-time { min-width: 48px; white-space: nowrap; font-family: var(--display, inherit); color: #1E3A8A; }
 .ev-row .small { word-break: keep-all; }
 
 /* 수업 종료된 학생 안내 */

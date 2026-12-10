@@ -659,10 +659,12 @@
     }
 
     // 시범레슨·특강 등 [일정] 탭에 적은 오늘 일정 (표시만)
-    var ev = T.scope === 'today' ? (d.events || []) : [];
+    var ev = d.events || [];
     if (ev.length) {
-      h += '<section class="card events"><div class="ev-t">오늘 일정</div>' + ev.map(function (e) {
-        return '<div class="ev-row"><b class="ev-time">' + esc(e.time || '') + '</b><span><b>' + esc(e.name) + '</b>' +
+      var allV = T.scope !== 'today', dw = ['일', '월', '화', '수', '목', '금', '토'];
+      var dl = function (s) { return s ? Number(s.slice(5, 7)) + '/' + Number(s.slice(8)) + ' (' + dw[new Date(s + 'T12:00:00').getDay()] + ')' : ''; };
+      h += '<section class="card events"><div class="ev-t">' + (allV ? '예정된 일정' : '오늘 일정') + '</div>' + ev.map(function (e) {
+        return '<div class="ev-row"><b class="ev-time">' + (allV ? esc(dl(e.date)) + ' ' : '') + esc(e.time || '') + '</b><span><b>' + esc(e.name) + '</b>' +
           (e.memo ? '<span class="small"> ' + esc(e.memo) + '</span>' : '') + '</span></div>';
       }).join('') + '</section>';
     }
