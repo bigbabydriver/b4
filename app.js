@@ -142,23 +142,15 @@
   function studentHome(d) {
     var L = d.latest;
     var h = '<div class="stack">';
-    h += '<section class="title"><span class="eyebrow">' +
-      (L ? esc(L.no + '회차 · ' + L.dateLabel) : '아직 레슨 기록이 없어요') +
-      '</span><h1>이번 주 레슨 노트</h1></section>';
+    var cur = L ? String(L.dateLabel || '').replace(/^\d{4}\.0?(\d+)\.0?(\d+)/, '$1/$2') : '';
+    var nx = !d.ended && d.next ? [d.next.isToday ? '오늘' : String(d.next.label || ''), d.next.time || ''].filter(Boolean).join(' ') : '';
+    h += '<section class="lt-head"><h1>' + (L ? esc(L.no + '회 레슨 노트') : '레슨 노트') + '</h1>' +
+      '<div class="lt-row"><span class="lt-when">' + (L ? esc([cur, d.next && d.next.time || ''].filter(Boolean).join(' ')) : '아직 레슨 기록이 없어요') + '</span>' +
+      (nx ? '<span class="lt-next">&gt; ' + esc(nx) + '</span>' : '') + '</div></section>';
 
     // 수업 종료된 학생: 안내만 띄우고 다음 수업·연습 체크는 숨김 (기록·자료는 그대로 볼 수 있음)
     if (d.ended) {
       h += '<section class="card ended-note"><b>수업이 종료되었습니다</b><span class="small">지난 레슨 기록과 자료는 계속 볼 수 있어요.</span></section>';
-    }
-
-    // 다음 수업 날짜
-    var N = d.ended ? null : d.next;
-    if (N) {
-      h += '<section class="card next-lesson"><span class="label">다음 수업</span>' +
-        '<span class="when"><b>' + (N.isToday ? '오늘 · ' : '') + esc(N.label) + '</b>' +
-        (N.time ? ' <span class="time">' + esc(N.time) + '</span>' : '') + '</span>' +
-        (N.no !== null && N.no !== undefined ? '<span class="pos">' + esc(String(N.no)) + '회차</span>' : '') +
-        '</section>';
     }
 
     if (L) {
@@ -179,7 +171,7 @@
     var w = d.week;
     var gp = pStats(d).gift;
     if (d.ended) {
-      h += '<section class="card"><a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
+      h += '<section class="card timer-card"><a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
         '<span class="ic timer">반복</span><span class="txt"><b>반복연습 타이머</b>' +
         '<span class="small">준비·연습·휴식 세트 반복 + 메트로놈</span></span>' + ICON.chev + '</a></section>';
     } else {
@@ -198,12 +190,11 @@
         ' aria-label="' + x.label + '요일 ' + (x.done ? '연습함' : '연습 안 함') + '"' + (x.date !== d.today ? ' disabled' : '') + '>' +
         '<span class="w">' + x.label + '</span><span class="d">' + esc(x.day) + '</span></button>';
     });
-    h += '</div>';
-    // 반복연습 타이머 (별도 앱: bigbabydriver.github.io/repeat-timer)
-    h += '<a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
+    h += '</div></section>';
+    // 반복연습 타이머 (별도 앱: bigbabydriver.github.io/repeat-timer) — 따로 한 칸
+    h += '<section class="card timer-card"><a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
       '<span class="ic timer">반복</span><span class="txt"><b>반복연습 타이머</b>' +
-      '<span class="small">준비·연습·휴식 세트 반복 + 메트로놈</span></span>' + ICON.chev + '</a>';
-    h += '</section>';
+      '<span class="small">준비·연습·휴식 세트 반복 + 메트로놈</span></span>' + ICON.chev + '</a></section>';
     }
     S.pop = null;
 
@@ -224,10 +215,10 @@
     }
     h += '</section>';
 
-    // 다음 회차 미리 보기: 출석 완료 뒤, 다음 회차에 곡·자료를 미리 넣어둔 경우만
+    // 다음 회차 미리 보기: 출석 완료 뒤, 다음 회차에 곡·자료를 미리 넣어둔 경우만 (날짜는 맨 위에 표시)
     if (P) {
       h += '<section class="card prep"><div class="card-head"><h2>다음 회차 미리 보기</h2>' +
-        '<span class="small">' + esc([P.no !== null && P.no !== undefined ? P.no + '회차' : '', P.dateLabel].filter(Boolean).join(' · ')) + '</span></div>';
+        (P.no !== null && P.no !== undefined ? '<span class="small">' + esc(P.no + '회') + '</span>' : '') + '</div>';
       if (S.prepOpen) {
         h += rowDetail(P) + '<button type="button" class="more" data-act="prep">접기</button>';
       } else {
@@ -1096,9 +1087,13 @@
       if (r.no === 101) x.pay = { date: '2026.01.21', fee: '130,000원' };
       return x;
     });
+    // 예시 날짜: 오늘 기준 가장 최근 수요일 = 이번 회차, 그다음 수요일 = 다음 회차
+    var dW = '일월화수목금토', dT = new Date(todayS + 'T12:00:00');
+    var dLast = new Date(dT.getTime() - ((dT.getDay() - 3 + 7) % 7) * 86400000), dNext = new Date(dLast.getTime() + 7 * 86400000);
+    var dLbl = function (x, y) { return (y ? x.getFullYear() + '.' + ('0' + (x.getMonth() + 1)).slice(-2) + '.' + ('0' + x.getDate()).slice(-2) : (x.getMonth() + 1) + '/' + x.getDate()) + ' (' + dW[x.getDay()] + ')'; };
     var student = {
       ok: true, name: 'ㄱ', today: todayS,
-      latest: { no: 107, dateLabel: '2026.02.25 (수)', song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', msg: '오늘 리듬 정말 좋아졌어요! 코러스 넘어갈 때 손목 힘만 조금 더 빼봐요.' },
+      latest: { no: 107, dateLabel: dLbl(dLast, 1), song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', msg: '오늘 리듬 정말 좋아졌어요! 코러스 넘어갈 때 손목 힘만 조금 더 빼봐요.' },
       materials: {
         sheets: [{ label: '밤양갱_TAB', url: '#', ext: 'PDF' }, { label: '밤양갱_코드표', url: '#', ext: 'PDF' }],
         videos: [{ label: '핑거스타일 기본 연습', url: '#', ext: 'MP4' }],
@@ -1106,8 +1101,8 @@
         audioSong: '밤양갱', audioRow: 200, bpm: 84, quick: [60, 72]
       },
       pass: { done: 3, total: 4, from: 105, to: 108, paidLabel: '3/4', payDue: false },
-      next: { date: '', label: '11/18 (수)', time: '19:00', no: 108, isToday: false },
-      prep: { row: 999, no: 108, dateLabel: '2026.11.18 (수)', song: '비비 - 밤양갱', tech: '16비트 스트로크', task: '코러스 리듬 반복', msg: '',
+      next: { date: '', label: dLbl(dNext), time: '19:00', no: 108, isToday: false },
+      prep: { row: 999, no: 108, dateLabel: dLbl(dNext, 1), song: '비비 - 밤양갱', tech: '16비트 스트로크', task: '코러스 리듬 반복', msg: '',
         mat: { sheets: [{ label: '밤양갱_TAB', url: '#', ext: 'PDF' }], videos: [], audio: [{ index: 0, label: '반주' }], audioSong: '비비 - 밤양갱', audioRow: 999, bpm: 92, quick: [70, 80] } },
       sessions: sessions,
       payments: [

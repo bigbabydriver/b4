@@ -361,3 +361,16 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 /* 수업 종료된 학생 안내 */
 .ended-note { gap: 4px; background: #F3F1EC; }
 .ended-note b { font-size: 16px; }
+
+.next-mini { color: var(--muted); font-weight: 500; white-space: nowrap; display: inline-block; }
+.eyebrow .nw { white-space: nowrap; }
+.title .eyebrow:has(.next-mini) { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+
+/* 학생 화면 맨 위: 107회 레슨 노트 / 날짜·시간 + 오른쪽 끝에 다음 수업 */
+.lt-head { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 0; }
+.lt-head h1 { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -0.5px; }
+.lt-row { display: flex; align-items: baseline; gap: 10px; }
+.lt-when { font-size: 13.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.lt-next { margin-left: auto; font-size: 12.5px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.timer-card { padding: 14px 16px; }
+.timer-card .res { background: none; padding: 0; margin: 0; }
