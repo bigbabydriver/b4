@@ -147,6 +147,18 @@
     h += '<section class="lt-head"><h1>' + (L ? esc(L.no + '회 레슨 노트') : '레슨 노트') + '</h1>' +
       '<div class="lt-row"><span class="lt-when">' + (L ? esc([cur, d.next && d.next.time || ''].filter(Boolean).join(' ')) : '아직 레슨 기록이 없어요') + '</span>' +
       (nx ? '<span class="lt-next">&gt; ' + esc(nx) + '</span>' : '') + '</div></section>';
+    // 맨 위 알림: 선생님 공지(노란색) · 업데이트 소식(파란색, 누르면 안내 페이지)
+    var NT = d.notices || [];
+    if (NT.length) {
+      h += '<div class="ntc">' + NT.map(function (n) {
+        var txt = esc(n.text).replace(/\n/g, '<br>');
+        if (n.kind === 'update') {
+          var md = n.from ? Number(n.from.slice(5, 7)) + '/' + Number(n.from.slice(8, 10)) : '';
+          return '<a class="n up" href="guide.html"><span class="ic">✨</span><span class="tx">' + txt + '<small>업데이트 소식' + (md ? ' · ' + md : '') + '</small></span><span class="go">자세히 ›</span></a>';
+        }
+        return '<div class="n"><span class="ic">📢</span><span class="tx">' + txt + '</span></div>';
+      }).join('') + '</div>';
+    }
     // 홀드(방학) 중: 복귀일 안내
     if (!d.ended && d.hold && d.hold.active) {
       h += '<section class="card hold-note"><span><b>방학 중</b> · ' + esc(d.hold.toLabel.replace(/\s*\(.*\)/, '')) + '부터 다시 시작해요</span></section>';
@@ -161,14 +173,15 @@
       h += '<section class="hero">' +
         '<div class="block"><span class="label">이번 곡</span><span class="song">' + esc(L.song || '—') + '</span>' +
         (L.tech ? '<span class="sub">' + esc(L.tech) + '</span>' : '') + '</div>' +
-        '<div class="rule"></div>' +
-        '<div class="block"><span class="label">연습 과제</span><span class="sub">' + esc(L.task || '—') + '</span></div>' +
         '</section>';
     }
 
     // from 새봄: 최근 회차에 남긴 한마디
-    if (L && L.msg) {
-      h += '<section class="card from-note"><span class="label">from 새봄</span><p>' + esc(L.msg).replace(/\n/g, '<br>') + '</p></section>';
+    // 연습 과제 + 한마디를 한 칸에
+    if (L && (L.msg || L.task)) {
+      h += '<section class="card from-note"><span class="label">from 새봄</span>' +
+        (L.task ? '<p class="fn-task">' + esc(L.task).replace(/\n/g, '<br>') + '</p>' : '') +
+        (L.msg ? '<p>' + esc(L.msg).replace(/\n/g, '<br>') + '</p>' : '') + '</section>';
     }
 
     // 연습 체크
@@ -638,13 +651,15 @@
     var attended = list.filter(function (s) { return s.attended; }).length;
     var h = header('<span class="pill dark">선생님</span>') + '<div class="stack">';
     h += '<section class="title"><span class="eyebrow">' + esc(d.todayLabel) + '</span><h1>' +
-      (T.view === 'lib' ? '곡별 자료' : T.scope === 'today' ? '오늘 레슨 <span class="num" style="color:#5B5F68">' + attended + '/' + list.length + '</span>' : '전체 학생 <span class="num" style="color:#5B5F68">' + list.length + '</span>') +
+      (T.view === 'lib' ? '곡별 자료' : T.view === 'notice' ? '공지' : T.scope === 'today' ? '오늘 레슨 <span class="num" style="color:#5B5F68">' + attended + '/' + list.length + '</span>' : '전체 학생 <span class="num" style="color:#5B5F68">' + list.length + '</span>') +
       '</h1></section>';
     h += '<div class="seg" role="group" aria-label="보기">' +
-      '<button type="button" data-act="scope" data-v="today" aria-pressed="' + (T.scope === 'today' && T.view !== 'lib') + '">오늘 레슨</button>' +
-      '<button type="button" data-act="scope" data-v="all" aria-pressed="' + (T.scope === 'all' && T.view !== 'lib') + '">전체 학생</button>' +
-      '<button type="button" data-act="libview" aria-pressed="' + (T.view === 'lib') + '">곡별 자료</button></div>';
+      '<button type="button" data-act="scope" data-v="today" aria-pressed="' + (T.scope === 'today' && !T.view) + '">오늘 레슨</button>' +
+      '<button type="button" data-act="scope" data-v="all" aria-pressed="' + (T.scope === 'all' && !T.view) + '">전체 학생</button>' +
+      '<button type="button" data-act="libview" aria-pressed="' + (T.view === 'lib') + '">곡별 자료</button>' +
+      '<button type="button" data-act="noticeview" aria-pressed="' + (T.view === 'notice') + '">공지</button></div>';
     if (T.view === 'lib') { $app.innerHTML = h + libraryView() + '</div>'; return; }
+    if (T.view === 'notice') { $app.innerHTML = h + noticeView() + '</div>'; return; }
 
     var ga = d.giftAlerts || [];
     if (ga.length) {
@@ -676,6 +691,51 @@
   }
 
   /* ---------- 선생님 화면 '곡별 자료': 앱에서 곡별 자료 목록 고치기·추가 ---------- */
+  // 선생님 '공지': 학생 화면 맨 위 알림 목록 + 쓰기/고치기/지우기
+  function noticeView() {
+    var list = (T.data && T.data.notices) || [], today = todayISO(), E = T.noticeEdit;
+    var md = function (s) { return s ? Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10)) : '?'; };
+    var h = '<section class="card"><div class="card-head"><h2>학생 화면 맨 위 알림</h2></div>';
+    if (!list.length) h += '<p class="empty">아직 올린 공지가 없어요.</p>';
+    h += '<div class="nlist">' + list.slice().sort(function (a, b) { return a.to < b.to ? 1 : -1; }).map(function (n) {
+      var st = n.to && n.to < today ? '<span class="nst end">끝남</span>' : n.from && n.from > today ? '<span class="nst wait">예정</span>' : '<span class="nst">보이는 중</span>';
+      return '<button type="button" class="nrow' + (E && String(E.row) === String(n.row) ? ' on' : '') + '" data-act="noticeedit" data-row="' + n.row + '"><span>' + (n.kind === 'update' ? '✨' : '📢') + '</span>' +
+        '<span class="tx">' + esc(n.text) + '<small>' + md(n.from) + ' ~ ' + md(n.to) + (n.kind === 'update' ? ' · 업데이트 소식' : '') + '</small></span>' + st + '</button>';
+    }).join('') + '</div>';
+    var f = E || { row: 'new', text: '', from: today, to: '', kind: 'notice' };
+    var busy = T.busy === 'notice';
+    h += '<div class="nform" data-row="' + esc(f.row) + '" data-text="' + esc(f.text) + '">' +
+      '<div class="nform-h">' + (f.row === 'new' ? '새 공지' : '공지 고치기') + '</div>' +
+      '<label>내용<textarea name="ntext" rows="2" placeholder="예: 1/1은 레슨을 쉽니다">' + esc(f.text) + '</textarea></label>' +
+      '<div class="two"><label>보이기 시작<input type="date" name="nfrom" value="' + esc(f.from) + '"></label>' +
+      '<label>이날까지 보임<input type="date" name="nto" value="' + esc(f.to) + '"></label></div>' +
+      '<label class="ck"><input type="checkbox" name="nkind"' + (f.kind === 'update' ? ' checked' : '') + '> 업데이트 소식 (누르면 안내 페이지로)</label>' +
+      '<button type="button" class="primary" data-act="noticesave"' + (busy ? ' disabled' : '') + '>' + (f.row === 'new' ? '공지 올리기' : '고친 내용 저장') + '</button>' +
+      (f.row !== 'new' ? '<div class="nform-btns"><button type="button" class="linkbtn" data-act="noticedel"' + (busy ? ' disabled' : '') + '>이 공지 지우기</button>' +
+        '<button type="button" class="linkbtn" data-act="noticenew">새 공지 쓰기</button></div>' : '') + '</div></section>';
+    return h;
+  }
+  function saveNotice(del) {
+    var box = $app.querySelector('.nform');
+    var body = { action: 'notice', admin: T.key, row: box.getAttribute('data-row') };
+    if (body.row !== 'new') body.expectText = box.getAttribute('data-text');
+    if (del) body.del = true;
+    else {
+      body.text = box.querySelector('[name="ntext"]').value.trim();
+      body.from = box.querySelector('[name="nfrom"]').value;
+      body.to = box.querySelector('[name="nto"]').value;
+      body.kind = box.querySelector('[name="nkind"]').checked ? 'update' : 'notice';
+      if (!body.text) { toast('내용을 넣어주세요'); return; }
+      if (!body.to) { toast('마지막 날을 넣어주세요'); return; }
+      if (body.from && body.to < body.from) { toast('마지막 날은 시작일과 같거나 뒤여야 해요'); return; }
+    }
+    T.busy = 'notice'; renderTeacher();
+    apiPost(body).then(function () {
+      toast(del ? '공지를 지웠어요' : body.row === 'new' ? '공지를 올렸어요' : '공지를 고쳤어요');
+      T.busy = null; T.noticeEdit = null; return loadTeacher(true);
+    }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
+  }
+
   function libraryView() {
     if (!T.lib) return '<section class="card"><p class="empty">곡별 자료 목록을 불러오는 중…</p></section>';
     var q = (T.libQ || '').trim().toLowerCase();
@@ -969,19 +1029,43 @@
     if (!g) return '';
     var size = H.data.passSize || 4;
     var label = g.from === g.to ? g.from + '회' : g.from + '–' + (g.count >= size ? g.to : g.from + size - 1) + '회';
-    return '<span>' + label + '</span><span class="' + (g.paid ? 'hpaid' : 'hdue') + '">수강료 ' + (g.paid ? '납부 완료' : '납부 필요') + '</span>';
+    var pay = g.pay ? ' · ' + [g.pay.md, g.pay.fee].filter(Boolean).join(' ') : '';
+    return '<span>' + label + '</span><span class="' + (g.paid ? 'hpaid' : 'hdue') + '">수강료 ' + (g.paid ? '납부 완료' + pay : (g.planned ? '받을 차례' : '납부 필요')) + '</span>';
   }
   // 4회 묶음 색: 묶음마다 바탕을 번갈아 칠하고, 묶음 첫 회차(수강료 받는 회차)는 노란색. 아직 안 냈으면 붉은색
   function hBlockCls(r, groups) {
     if (typeof r.block !== 'number') return '';
     var g = groups[r.block], c = ' hb' + (r.block % 2);
-    if (g && r.no === g.from) c += g.paid ? ' hstart' : ' hstart hunpaid';
+    if (g && r.no === g.from) c += g.paid ? ' hstart' : (g.planned ? ' hnext' : ' hstart hunpaid');
     return c;
+  }
+  // 4회 묶음: 수업한 회차는 서버가 정한 묶음 그대로, 예정 회차는 이어서 4개씩, 휴강은 그 사이 묶음에 넣어 같이 보여줌
+  function hAssignBlocks(d) {
+    if (d._groups) return d._groups;
+    var size = d.passSize || 4, groups = {}, last = null;
+    (d.groups || []).forEach(function (g) { groups[g.block] = Object.assign({}, g); });
+    var pending = d.pendingPay;
+    (d.rows || []).forEach(function (r) {
+      if (r.trial) return;
+      if (r.kind === 'break') { r.block = last; return; }
+      if (typeof r.block === 'number') { last = r.block; return; }
+      if (r.kind !== 'planned') return;
+      var g = last !== null ? groups[last] : null;
+      if (g && g.count < size) { r.block = last; g.count++; if (g.to === null || r.no > g.to) g.to = r.no; return; }
+      // 새 묶음 시작 (아직 수업 전)
+      var nb = last === null ? 0 : last + 1;
+      var pay = r.pay ? { md: Number(r.pay.slice(5, 7)) + '/' + Number(r.pay.slice(8, 10)), fee: r.fee ? String(r.fee).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '' } : (pending || null);
+      pending = null;
+      groups[nb] = { block: nb, from: r.no !== null && r.no !== '' ? r.no : (g ? g.from + size : 1), to: r.no, paid: !!pay, count: 1, pay: pay, planned: true };
+      r.block = nb; last = nb;
+    });
+    d._groups = groups;
+    return groups;
   }
   function hStartTag(r, groups) {
     var g = typeof r.block === 'number' ? groups[r.block] : null;
     if (!g || r.no !== g.from) return '';
-    return g.paid ? '<span class="hstag">납부</span>' : '<span class="hstag due">미납</span>';
+    return g.paid ? '<span class="hstag">납부</span>' : (g.planned ? '<span class="hstag next">받을 차례</span>' : '<span class="hstag due">미납</span>');
   }
   function historyView() {
     var H = T.hist, d = H.data;
@@ -1000,8 +1084,8 @@
 
     h += '<div class="hx-tools"><input name="histq" placeholder="곡·과제·메모 검색" value="' + esc(H.q) + '" autocomplete="off">' +
       '<button type="button" class="chip' + (H.missing ? ' on' : '') + '" data-act="histmissing">자료 빠진 회차</button></div>';
+    var groups = hAssignBlocks(d);
     var rows = hFiltered(H);
-    var groups = {}; (d.groups || []).forEach(function (g) { groups[g.block] = g; });
     var list = '', last = null;
     if (!rows.length) list = '<p class="empty">해당하는 회차가 없어요.</p>';
     if (wide) {
@@ -1141,6 +1225,15 @@
         }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
         break;
       case 'hist': openHistory(b.getAttribute('data-key')); break;
+      case 'noticeview': T.view = 'notice'; T.noticeEdit = null; renderTeacher(); break;
+      case 'noticeedit':
+        var nr = b.getAttribute('data-row');
+        T.noticeEdit = ((T.data && T.data.notices) || []).filter(function (x) { return String(x.row) === nr; })[0] || null;
+        renderTeacher(); var nf = $app.querySelector('.nform'); if (nf) nf.scrollIntoView({ block: 'center' });
+        break;
+      case 'noticenew': T.noticeEdit = null; renderTeacher(); break;
+      case 'noticesave': saveNotice(false); break;
+      case 'noticedel': saveNotice(true); break;
       case 'holdopen': var hk = b.getAttribute('data-key'); T.holdOpen = T.holdOpen === hk ? null : hk; renderTeacher(); break;
       case 'holdsave': saveHold(b.getAttribute('data-key'), false); break;
       case 'holdclear': saveHold(b.getAttribute('data-key'), true); break;
@@ -1380,6 +1473,7 @@
       get: function (q) {
         if (q.action === 'student') {
           student.week = week();
+          student.notices = params.get('nonotice') ? [] : [{ text: '12/31 (목) ~ 1/1 (금)은 레슨을 쉽니다. 새해 복 많이 받으세요!', kind: 'notice', from: todayS }, { text: '새 기능: 연습 기록·통계를 볼 수 있어요', kind: 'update', from: todayS }];
           var pd = Object.keys(practice).filter(function (k) { return practice[k]; });
           for (var di = 3; di < 40; di++) { if ((di % 3 !== 0 && di !== 7) || (di >= 8 && di <= 14)) { var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - di); pd.push(ds(dd)); } }
           student.practice = { days: pd, goal: 3, giftEvery: 24, giftGiven: 0, weekStart: 2 };
@@ -1388,6 +1482,20 @@
         if (q.action === 'audio') return later({ ok: true, mime: 'audio/wav', data: metronomeWav(84, 32) });
         if (q.action === 'library') return later({ ok: true, items: [{ row: 2, song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { row: 3, song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }, { row: 4, song: '산울림 - 개구장이', sheets: '', videos: '', audio: '', bpm: '', quick: '' }] });
         if (q.action === 'row') return later({ row: Number(q.row), no: Number(q.row) - 2, kind: 'session', date: '2024-03-0' + (Number(q.row) === 2 ? '2' : '9'), pay: '', fee: '', song: '예시 곡 (예전 회차)', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' });
+        if (q.action === 'history' && params.get('case') === 'b') {
+          var R2 = [
+            { row: 2, no: 0, kind: 'session', date: '2026-11-12', pay: '2026-11-13', fee: 150000, song: '산울림 - 개구장이', trial: true },
+            { row: 3, no: 1, kind: 'session', date: '2026-11-19', song: '산울림 - 개구장이', block: 0, paid: true, blockPay: { md: '11/13', fee: '150,000원' } },
+            { row: 4, no: null, kind: 'break', date: '2026-11-26' },
+            { row: 5, no: 2, kind: 'session', date: '2026-12-03', song: '이상은 - 담다디', block: 0, paid: true },
+            { row: 6, no: 3, kind: 'session', date: '2026-12-10', song: '꾸러기들 - 아주 옛날에는', block: 0, paid: true },
+            { row: 7, no: null, kind: 'break', date: '2026-12-17' },
+            { row: 8, no: 4, kind: 'planned', date: '2026-12-24', song: 'Feliz Navidad' },
+            { row: 9, no: null, kind: 'planned', date: '', song: '나 그대에게 모두 드리리' }
+          ].map(function (r) { return Object.assign({ pay: '', fee: '', tech: '', task: '', msg: '', sheets: '', videos: '', audio: '', bpm: '', quick: '' }, r); });
+          return later({ ok: true, key: q.k, name: 'ㅊㅇ', day: '목', time: '16:30', today: todayS, total: 3, breaks: 2, passSize: 4, rows: R2,
+            groups: [{ block: 0, from: 1, to: 3, paid: true, count: 3, pay: { md: '11/13', fee: '150,000원' } }] });
+        }
         if (q.action === 'history') {
           var HR = [
             [0, '2024-11-06', '시범 레슨', '', '코드 C·G·Am·F 운지', '기타 자세 좋아요!', '', '', '', '2024-11-06', 130000],
@@ -1414,7 +1522,8 @@
             groups: [{ block: 0, from: 1, to: 4, paid: true, count: 4 }, { block: 1, from: 5, to: 8, paid: true, count: 4 }, { block: 2, from: 9, to: 10, paid: false, count: 2 }] });
         }
         if (q.action === 'admin') {
-          return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
+          var ntd = new Date(now.getTime() + 10 * 86400000), nds = ntd.getFullYear() + '-' + pad(ntd.getMonth() + 1) + '-' + pad(ntd.getDate());
+          return later({ ok: true, notices: [{ row: 2, from: todayS, to: nds, text: '12/31 (목) ~ 1/1 (금)은 레슨을 쉽니다. 새해 복 많이 받으세요!', kind: 'notice' }, { row: 3, from: todayS, to: nds, text: '새 기능: 연습 기록·통계를 볼 수 있어요', kind: 'update' }, { row: 4, from: '2026-12-01', to: '2026-12-02', text: '시간대 설정을 고쳤어요', kind: 'notice' }], todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
             scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), events: [{ time: '16:00', name: '시범레슨 · ㄱㅁㄱ', memo: '통기타 처음' }, { time: '20:00', name: '특강 · 코드 보이싱', memo: '작업실' }], giftAlerts: [{ key: 'demo-g', name: 'ㄱ', items: ['11/23~11/29 6일 연습'] }], library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
         }
         return Promise.reject(new Error('알 수 없는 요청'));
@@ -1423,6 +1532,7 @@
         if (b.action === 'practice') { practice[b.date] = b.done; return later({ ok: true }); }
         if (b.action === 'libsave') return later({ ok: true, row: b.row });
         var s = teacherStudents.filter(function (x) { return x.key === b.k; })[0];
+        if (b.action === 'notice') return later({ ok: true });
         if (b.action === 'hold' && s) { s.hold = b.clear ? null : { from: b.from, to: b.to, fromLabel: b.from.slice(5).replace('-', '/'), toLabel: b.to.slice(5).replace('-', '/'), active: b.from <= todayS }; return later({ ok: true }); }
         if (b.action === 'skip' && s) { s.breakToday = !s.breakToday; return later({ ok: true, breakOn: s.breakToday }); }
         if (b.action === 'attend' && s) { s.attended = true; s.pass.done = Math.min(4, s.pass.done + 1); s.pass.payDue = s.pass.done >= 4; return later({ ok: true, no: s.next }); }
