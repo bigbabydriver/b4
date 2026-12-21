@@ -147,6 +147,10 @@
     h += '<section class="lt-head"><h1>' + (L ? esc(L.no + '회 레슨 노트') : '레슨 노트') + '</h1>' +
       '<div class="lt-row"><span class="lt-when">' + (L ? esc([cur, d.next && d.next.time || ''].filter(Boolean).join(' ')) : '아직 레슨 기록이 없어요') + '</span>' +
       (nx ? '<span class="lt-next">&gt; ' + esc(nx) + '</span>' : '') + '</div></section>';
+    // 홀드(방학) 중: 복귀일 안내
+    if (!d.ended && d.hold && d.hold.active) {
+      h += '<section class="card hold-note"><span><b>방학 중</b> · ' + esc(d.hold.toLabel.replace(/\s*\(.*\)/, '')) + '부터 다시 시작해요</span></section>';
+    }
 
     // 수업 종료된 학생: 안내만 띄우고 다음 수업·연습 체크는 숨김 (기록·자료는 그대로 볼 수 있음)
     if (d.ended) {
@@ -771,14 +775,43 @@
     h += '<div class="tags">' +
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
+      (s.hold ? '<span class="tag hold">' + (s.hold.active ? '홀드 · ' + esc(s.hold.toLabel) + ' 복귀' : esc(s.hold.fromLabel) + '부터 홀드 · ' + esc(s.hold.toLabel) + ' 복귀') + '</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
       '<button type="button" class="linkbtn" data-act="hist" data-key="' + esc(s.key) + '">전체 기록</button>' +
+      '<button type="button" class="linkbtn" data-act="holdopen" data-key="' + esc(s.key) + '">' + '홀드' + '</button>' +
       (s.gift && s.gift.due ? '<button type="button" class="linkbtn" data-act="gift" data-key="' + esc(s.key) + '">선물 줌</button>' : '') +
       (s.link ? '<a class="linkbtn" href="' + esc(safeUrl(s.link)) + '" target="_blank" rel="noopener">학생 화면</a>' +
         '<button type="button" class="linkbtn" data-act="copy" data-link="' + esc(s.link) + '">학생 링크</button>' : '') + '</div>';
+    if (T.holdOpen === s.key) h += holdForm(s);
     if (T.open === s.key) h += recordForm(s);
     return h + '</section>';
+  }
+
+  // 홀드(방학 등 몇 주 쉬기): 시작일 ~ 복귀일. 복귀일이 지나면 저절로 풀림
+  function holdForm(s) {
+    var H = s.hold || {}, busy = T.busy === s.key;
+    return '<div class="holdform" data-key="' + esc(s.key) + '">' +
+      '<p class="small" style="margin:0 0 8px">홀드 기간에는 오늘 레슨에서 빠지고, 다음 수업은 복귀일부터 계산해요. 학생 화면에는 \'방학 중\' 안내가 떠요. 연습 체크는 그대로 할 수 있어요.</p>' +
+      '<div class="two"><label>시작일<input type="date" name="holdFrom" value="' + esc(H.from || todayISO()) + '"></label>' +
+      '<label>복귀일 (이날부터 수업)<input type="date" name="holdTo" value="' + esc(H.to || '') + '"></label></div>' +
+      '<div class="hold-btns"><button type="button" class="primary" data-act="holdsave" data-key="' + esc(s.key) + '"' + (busy ? ' disabled' : '') + '>' + (s.hold ? '홀드 고치기' : '홀드 걸기') + '</button>' +
+      (s.hold ? '<button type="button" class="linkbtn" data-act="holdclear" data-key="' + esc(s.key) + '"' + (busy ? ' disabled' : '') + '>홀드 풀기</button>' : '') + '</div></div>';
+  }
+  function saveHold(key, clear) {
+    var box = $app.querySelector('.holdform[data-key="' + key + '"]');
+    var body = { action: 'hold', admin: T.key, k: key };
+    if (clear) body.clear = true;
+    else {
+      body.from = box.querySelector('[name="holdFrom"]').value; body.to = box.querySelector('[name="holdTo"]').value;
+      if (!body.to) { toast('복귀일을 넣어주세요'); return; }
+      if (body.from && body.to <= body.from) { toast('복귀일은 시작일보다 뒤여야 해요'); return; }
+    }
+    T.busy = key; renderTeacher();
+    apiPost(body).then(function () {
+      toast(clear ? '홀드를 풀었어요' : '홀드를 걸었어요');
+      T.busy = null; T.holdOpen = null; return loadTeacher(true);
+    }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
   }
 
   // 입력 화면: 회차 고르기(최근 8개 + 예정 + 새 회차) · 곡별 자료 불러오기 · 이전 회차 복사 · 날짜/휴강/수강료
@@ -938,6 +971,18 @@
     var label = g.from === g.to ? g.from + '회' : g.from + '–' + (g.count >= size ? g.to : g.from + size - 1) + '회';
     return '<span>' + label + '</span><span class="' + (g.paid ? 'hpaid' : 'hdue') + '">수강료 ' + (g.paid ? '납부 완료' : '납부 필요') + '</span>';
   }
+  // 4회 묶음 색: 묶음마다 바탕을 번갈아 칠하고, 묶음 첫 회차(수강료 받는 회차)는 노란색. 아직 안 냈으면 붉은색
+  function hBlockCls(r, groups) {
+    if (typeof r.block !== 'number') return '';
+    var g = groups[r.block], c = ' hb' + (r.block % 2);
+    if (g && r.no === g.from) c += g.paid ? ' hstart' : ' hstart hunpaid';
+    return c;
+  }
+  function hStartTag(r, groups) {
+    var g = typeof r.block === 'number' ? groups[r.block] : null;
+    if (!g || r.no !== g.from) return '';
+    return g.paid ? '<span class="hstag">납부</span>' : '<span class="hstag due">미납</span>';
+  }
   function historyView() {
     var H = T.hist, d = H.data;
     var h = '<div class="hx">';
@@ -972,8 +1017,8 @@
           list += '<tr class="hbrk' + (on ? ' sel' : '') + '" data-act="histpick" data-row="' + r.row + '"><td class="hno">—</td><td class="hdt">' + hDate(r.date, true) + '</td><td colspan="5"><span class="hbtag">휴강</span></td></tr>';
           return;
         }
-        list += '<tr class="' + (on ? 'sel' : '') + (r.kind === 'planned' ? ' hplan' : '') + '" data-act="histpick" data-row="' + r.row + '">' +
-          '<td class="hno">' + (r.no !== null && r.no !== '' ? esc(r.no) + '회' : '—') + (r.kind === 'planned' ? '<span class="hptag">예정</span>' : '') + '</td>' +
+        list += '<tr class="' + (on ? 'sel' : '') + (r.kind === 'planned' ? ' hplan' : '') + hBlockCls(r, groups) + '" data-act="histpick" data-row="' + r.row + '">' +
+          '<td class="hno">' + (r.no !== null && r.no !== '' ? esc(r.no) + '회' : '—') + (r.kind === 'planned' ? '<span class="hptag">예정</span>' : '') + hStartTag(r, groups) + '</td>' +
           '<td class="hdt">' + hDate(r.date, true) + '</td>' +
           '<td class="hsong"><b>' + (r.song ? esc(r.song) : '<span class="hnone">비어 있음</span>') + '</b>' + (r.tech ? '<span class="sub">' + esc(r.tech) + '</span>' : '') + '</td>' +
           '<td>' + esc(r.task) + '</td><td class="hmsg"><span class="clamp">' + esc(r.msg) + '</span></td>' +
@@ -993,8 +1038,8 @@
         list += '<button type="button" class="hc hbrk" data-act="histpick" data-row="' + r.row + '"><div class="hh"><b>—</b><span class="d">' + hDate(r.date) + '</span><span class="r"><span class="hbtag">휴강</span></span></div></button>';
         return;
       }
-      list += '<button type="button" class="hc' + (r.kind === 'planned' ? ' hplan' : '') + '" data-act="histpick" data-row="' + r.row + '">' +
-        '<div class="hh"><b>' + (r.no !== null && r.no !== '' ? esc(r.no) + '회' : '—') + '</b><span class="d">' + hDate(r.date) + '</span>' + (r.kind === 'planned' ? '<span class="hptag">예정</span>' : '') +
+      list += '<button type="button" class="hc' + (r.kind === 'planned' ? ' hplan' : '') + hBlockCls(r, groups) + '" data-act="histpick" data-row="' + r.row + '">' +
+        '<div class="hh"><b>' + (r.no !== null && r.no !== '' ? esc(r.no) + '회' : '—') + '</b><span class="d">' + hDate(r.date) + '</span>' + (r.kind === 'planned' ? '<span class="hptag">예정</span>' : '') + hStartTag(r, groups) +
         '<span class="r">' + (r.pay ? '<span class="hfee">수강료</span>' : '') + hMat(r) + '</span></div>' +
         '<div class="hs">' + (r.song ? esc(r.song) : '<span class="hnone">곡 비어 있음</span>') + (r.tech ? ' <span class="ht">· ' + esc(r.tech) + '</span>' : '') + '</div>' +
         (r.task ? '<div class="htk"><span class="hl">과제</span>' + esc(r.task) + '</div>' : '') +
@@ -1054,7 +1099,7 @@
     var b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
     var act = b.getAttribute('data-act');
-    if (T.stale && ['attend', 'skip', 'gift', 'form', 'libnew', 'libedit'].indexOf(act) >= 0) { toast('새 내용을 불러오는 중이에요. 잠시 후 눌러주세요'); return; }
+    if (T.stale && ['attend', 'skip', 'gift', 'form', 'libnew', 'libedit', 'holdopen'].indexOf(act) >= 0) { toast('새 내용을 불러오는 중이에요. 잠시 후 눌러주세요'); return; }
     switch (act) {
       case 'retry': location.reload(); break;
       case 'tab': S.tab = b.getAttribute('data-tab'); S.openRow = null; S.prepOpen = false; renderStudent(); window.scrollTo(0, 0); break;
@@ -1096,6 +1141,9 @@
         }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
         break;
       case 'hist': openHistory(b.getAttribute('data-key')); break;
+      case 'holdopen': var hk = b.getAttribute('data-key'); T.holdOpen = T.holdOpen === hk ? null : hk; renderTeacher(); break;
+      case 'holdsave': saveHold(b.getAttribute('data-key'), false); break;
+      case 'holdclear': saveHold(b.getAttribute('data-key'), true); break;
       case 'histback': T.view = null; T.hist = null; renderTeacher(); window.scrollTo(0, 0); break;
       case 'histlist': if (T.sel && T.hist) delete T.sel[T.hist.key]; renderTeacher(); window.scrollTo(0, 0); break;
       case 'histmissing': T.hist.missing = !T.hist.missing; renderTeacher(); break;
@@ -1264,7 +1312,8 @@
         audioSong: '밤양갱', audioRow: 200, bpm: 84, quick: [60, 72]
       },
       pass: { done: 3, total: 4, from: 105, to: 108, paidLabel: '3/4', payDue: false },
-      next: { date: '', label: dLbl(dNext), time: '19:00', no: 108, isToday: false },
+      next: params.get('hold') ? { date: '2027-01-13', label: '1/13 (수)', time: '19:00', no: 108, isToday: false } : { date: '', label: dLbl(dNext), time: '19:00', no: 108, isToday: false },
+      hold: params.get('hold') ? { from: todayS, to: '2027-01-13', fromLabel: '', toLabel: '1/13 (수)', active: true } : null,
       prep: { row: 999, no: 108, dateLabel: dLbl(dNext, 1), song: '비비 - 밤양갱', tech: '16비트 스트로크', task: '코러스 리듬 반복', msg: '',
         mat: { sheets: [{ label: '밤양갱_TAB', url: '#', ext: 'PDF' }], videos: [], audio: [{ index: 0, label: '반주' }], audioSong: '비비 - 밤양갱', audioRow: 999, bpm: 92, quick: [70, 80] } },
       sessions: sessions,
@@ -1295,7 +1344,8 @@
           { row: 13, no: 107, kind: 'session', date: '2026-11-16', pay: '', fee: '', song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72', msg: '' },
           { row: 14, no: 108, kind: 'planned', date: '2026-11-23', pay: '', fee: '', song: '', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' }
         ] },
-      { key: 'demo-b', name: '학생 B (예시)', time: '16:00', next: 24, attended: true, practice: 5, upcoming: { label: '11/21 (토)', time: '16:00', no: 25, isToday: false },
+      { key: 'demo-b', name: '학생 B (예시)', time: '16:00', next: 24, attended: true, practice: 5, upcoming: { label: '1/16 (토)', time: '16:00', no: 25, isToday: false },
+        hold: { from: '2026-12-19', to: '2027-01-16', fromLabel: '12/19 (토)', toLabel: '1/16 (토)', active: true },
         pass: { done: 4, total: 4, payDue: true }, link: '',
         latest: { no: 24, song: '[곡]', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '' } },
       { key: 'demo-c', name: '학생 C (예시)', time: '19:00', next: 9, attended: false, practice: 0, upcoming: { label: '11/14 (토)', time: '19:00', no: 9, isToday: true },
@@ -1349,17 +1399,19 @@
             [5, '2024-12-18', 'Beatles - Blackbird', '', '5~8마디', '리듬 좋아졌어요', 's', 'v', 'a'],
             [6, '2024-12-25', 'Beatles - Blackbird', '', '전체 연결 60BPM', '', 's', '', 'a'],
             [7, '2025-01-08', '아이유 - 밤편지', '', '인트로 아르페지오', '다음엔 브릿지!', 's', 'v', 'a'],
-            [8, '2025-01-15', '아이유 - 밤편지', '', '', '', '', '', '']
+            [8, '2025-01-15', '아이유 - 밤편지', '', '', '', '', '', ''],
+            [9, '2025-01-22', '아이유 - 밤편지', '', '브릿지', '', 's', '', 'a'],
+            [10, '2025-01-29', 'Fast Car', '', '인트로 리프', '', 's', 'v', '']
           ];
           var rowsH = HR.map(function (x, i) {
             if (x[0] === 'brk') return { row: i + 2, no: null, kind: 'break', date: x[1], pay: '', fee: '', song: '', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' };
             var no = x[0];
             return { row: i + 2, no: no, kind: 'session', date: x[1], song: x[2], tech: x[3], task: x[4], msg: x[5],
               sheets: x[6] ? '악보 | https://example.com/s' : '', videos: x[7] ? 'https://youtu.be/x' : '', audio: x[8] ? 'https://drive.google.com/file/d/x' : '',
-              pay: x[9] || '', fee: x[10] || '', bpm: '', quick: '', trial: no === 0, block: no === 0 ? null : Math.floor((no - 1) / 4), paid: no > 0 };
+              pay: x[9] || '', fee: x[10] || '', bpm: '', quick: '', trial: no === 0, block: no === 0 ? null : Math.floor((no - 1) / 4), paid: no > 0 && no < 9 };
           });
-          return later({ ok: true, key: q.k, name: 'ㄱ', day: '수', time: '19:00', today: todayS, total: 8, breaks: 1, passSize: 4, rows: rowsH,
-            groups: [{ block: 0, from: 1, to: 4, paid: true, count: 4 }, { block: 1, from: 5, to: 8, paid: true, count: 4 }] });
+          return later({ ok: true, key: q.k, name: 'ㄱ', day: '수', time: '19:00', today: todayS, total: 10, breaks: 1, passSize: 4, rows: rowsH,
+            groups: [{ block: 0, from: 1, to: 4, paid: true, count: 4 }, { block: 1, from: 5, to: 8, paid: true, count: 4 }, { block: 2, from: 9, to: 10, paid: false, count: 2 }] });
         }
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
@@ -1371,6 +1423,7 @@
         if (b.action === 'practice') { practice[b.date] = b.done; return later({ ok: true }); }
         if (b.action === 'libsave') return later({ ok: true, row: b.row });
         var s = teacherStudents.filter(function (x) { return x.key === b.k; })[0];
+        if (b.action === 'hold' && s) { s.hold = b.clear ? null : { from: b.from, to: b.to, fromLabel: b.from.slice(5).replace('-', '/'), toLabel: b.to.slice(5).replace('-', '/'), active: b.from <= todayS }; return later({ ok: true }); }
         if (b.action === 'skip' && s) { s.breakToday = !s.breakToday; return later({ ok: true, breakOn: s.breakToday }); }
         if (b.action === 'attend' && s) { s.attended = true; s.pass.done = Math.min(4, s.pass.done + 1); s.pass.payDue = s.pass.done >= 4; return later({ ok: true, no: s.next }); }
         if (b.action === 'record' && s) {

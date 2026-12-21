@@ -436,3 +436,28 @@ button.list-row { width: 100%; background: none; border: 0; border-top: 1px soli
 }
 
 .plog-link { display: block; text-align: right; margin-top: 12px; font-size: 13.5px; font-weight: 600; color: var(--muted); text-decoration: none; }
+
+/* 홀드(방학) */
+.tag.hold { background: var(--blue-soft); color: var(--blue); }
+.hold-note { background: var(--blue-soft); border-color: var(--blue-line); color: var(--blue); font-size: 15px; padding: 14px 18px; }
+.holdform { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.holdform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.holdform input { border: 1px solid var(--line); border-radius: 12px; padding: 10px; font-size: 15px; background: #fff; min-width: 0; width: 100%; }
+.holdform .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.hold-btns { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.hold-btns .primary { flex: 1; }
+.holdform .hint { font-weight: 400; font-size: 12px; }
+
+/* 전체 기록: 4회 묶음 색 (시트에 칠하던 방식: 묶음 첫 회차 노란색) */
+.htable tbody tr.hb1 td { background: #F8F6F1; }
+.htable tbody tr.hstart td { background: #FFF3B8; }
+.htable tbody tr.hstart.hunpaid td { background: #FCDCCB; }
+.htable tbody tr.hstart td:first-child { box-shadow: inset 4px 0 0 #E9B500; }
+.htable tbody tr.hstart.hunpaid td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+.hc.hb1 { background: #F8F6F1; }
+.hc.hstart { background: #FFF3B8; border-color: #EFD36A; box-shadow: inset 5px 0 0 #E9B500; }
+.hc.hstart.hunpaid { background: #FCDCCB; border-color: #F2B79A; box-shadow: inset 5px 0 0 var(--accent); }
+.hstag { display: inline-block; margin-left: 6px; font-family: 'IBM Plex Sans KR', sans-serif; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: #E9B500; color: #fff; vertical-align: 1px; }
+.hstag.due { background: var(--accent); }
+.htable tbody tr.sel td, .htable tbody tr.sel[data-act]:hover td { background: var(--blue-soft); }
+.htable tbody tr.sel td:first-child { box-shadow: inset 4px 0 0 var(--blue); }
