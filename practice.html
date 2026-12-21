@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17191E">
+  <meta name="robots" content="noindex, nofollow">
+  <title>B4 내 연습 기록</title>
+  <link rel="icon" href="icons/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+  <style>
+    :root { --ground:#F3F1EC; --card:#fff; --ink:#17191E; --muted:#5B5F68; --line:#E2DED6; --line-soft:#EEEBE5; --accent:#C2410C; --accent-soft:#FBE9DF; --display:'Space Grotesk','IBM Plex Sans KR',sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--ground); color: var(--ink); }
+    body { font-family: 'IBM Plex Sans KR', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 40px); display: flex; flex-direction: column; gap: 14px; }
+    .top { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 44px; height: 44px; border-radius: 12px; background: var(--ink); color: #fff; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 18px; }
+    .top b { display: block; font-family: var(--display); font-size: 17px; }
+    .top span { font-size: 13px; color: var(--muted); }
+    .back { margin-left: auto; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 14px; }
+    h1 { font-size: 26px; margin: 8px 0 0; letter-spacing: -0.02em; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .st { background: var(--ground); border-radius: 14px; padding: 12px 6px; text-align: center; }
+    .st .n { font-family: var(--display); font-size: 26px; font-weight: 700; line-height: 1.1; }
+    .st .n small { font-size: 13px; color: var(--muted); font-weight: 600; margin-left: 2px; }
+    .st .l { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+    .st.hi { background: var(--accent-soft); } .st.hi .n { color: var(--accent); }
+    .note { font-size: 12.5px; color: var(--muted); margin: 10px 2px 0; line-height: 1.5; }
+    .acc { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+    .acc summary { list-style: none; padding: 16px 18px; font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .acc summary::-webkit-details-marker { display: none; }
+    .acc summary::after { content: '▾'; margin-left: 8px; color: var(--muted); }
+    .acc[open] summary::after { content: '▴'; }
+    .acc .sm { margin-left: auto; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+    .acc-b { padding: 0 18px 16px; }
+    .kv { display: flex; justify-content: space-between; font-size: 14px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+    .kv span { color: var(--muted); } .kv b { font-family: var(--display); }
+    .mbar { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+    .mbar .t { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    .mb { display: grid; grid-template-columns: 64px 1fr 92px; align-items: center; gap: 8px; font-size: 12.5px; }
+    .mb .m { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    .mb .bar { height: 10px; border-radius: 6px; background: var(--line-soft); overflow: hidden; }
+    .mb .bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+    .mb .c { text-align: right; font-weight: 700; font-family: var(--display); white-space: nowrap; }
+    .mb .c small { color: var(--muted); font-weight: 500; font-family: 'IBM Plex Sans KR'; }
+    .mb.cur .bar i { opacity: .45; }
+    .mh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .mh h2 { margin: 0; font-size: 17px; }
+    .ing { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 3px 9px; border-radius: 999px; }
+    .ms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+    .ms div { background: var(--ground); border-radius: 12px; padding: 8px 6px; text-align: center; }
+    .ms b { font-family: var(--display); font-size: 20px; }
+    .ms small { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: 1px; }
+    .ms span { display: block; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .bar1 { height: 8px; border-radius: 6px; background: var(--line-soft); overflow: hidden; margin-bottom: 14px; }
+    .bar1 i { display: block; height: 100%; background: var(--accent); }
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+    .cal .w { font-size: 11.5px; color: var(--muted); font-weight: 600; padding-bottom: 2px; }
+    .cal .d { aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--line-soft); color: #9A968E; font-family: var(--display); }
+    .cal .d.on { background: var(--accent); color: #fff; }
+    .cal .d.les { box-shadow: inset 0 0 0 2px var(--ink); }
+    .cal .d.fut, .cal .d.pre { background: transparent; color: #C9C5BC; box-shadow: none; }
+    .cal .d.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .leg { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 12px; }
+    .leg i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 5px; }
+    .fold { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 16px; padding: 14px; font-weight: 700; font-size: 14px; font-family: inherit; color: var(--ink); cursor: pointer; }
+    .empty { text-align: center; color: var(--muted); font-size: 14px; padding: 30px 10px; }
+    .demo { text-align: center; font-size: 12.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="logo">B4</div>
+      <div><b>B4 Music Lab</b><span>레슨 노트</span></div>
+      <a class="back" href="./" onclick="if (history.length > 1) { history.back(); return false; }">← 앱으로</a>
+    </div>
+    <h1>내 연습 기록</h1>
+    <div id="main"><p class="empty">연습 기록을 불러오는 중이에요…</p></div>
+  </div>
+  <script src="config.js"></script>
+  <script>
+  (function () {
+    var $main = document.getElementById('main');
+    var qs = new URLSearchParams(location.search);
+    var API = (window.B4_CONFIG && window.B4_CONFIG.API_URL) || '';
+    var DEMO = qs.get('demo') === '1' || !API;
+    var key = qs.get('k') || '';
+    try { if (!key) key = localStorage.getItem('b4k') || ''; } catch (e) {}
+    var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+    var WEEK_GIFT = 6;
+
+    // 날짜 계산은 'yyyy-mm-dd' 글자로만 (시간대 영향 없게)
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    function fmt(d) { return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()); }
+    function dt(s) { return new Date(s + 'T12:00:00Z'); }
+    function add(s, n) { var d = dt(s); d.setUTCDate(d.getUTCDate() + n); return fmt(d); }
+    function dow(s) { return dt(s).getUTCDay(); }
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+    function load() {
+      if (DEMO) return Promise.resolve(demoData());
+      if (!key) return Promise.reject(new Error('학생 링크로 앱을 연 뒤 다시 열어주세요'));
+      return fetch(API + '?action=practicelog&k=' + encodeURIComponent(key), { redirect: 'follow' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (!j.ok) throw new Error(j.error || '불러오지 못했어요'); return j; });
+    }
+    function demoData() {
+      var t = new Date(), today = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()), days = [], seed = 7;
+      function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+      for (var i = 170; i >= 0; i--) { var s = add(today, -i); if (rnd() < 0.62) days.push(s); }
+      return { ok: true, demo: true, today: today, weekStart: 2, days: days };   // 예시: 레슨 요일 = 수요일
+    }
+
+    function render(d) {
+      var set = {}; d.days.forEach(function (s) { set[s] = true; });
+      var today = d.today, lesDow = (Number(d.weekStart) + 1) % 7;   // weekStart: 0=월 → 요일 번호(0=일)
+      var h = d.demo ? '<div class="demo">미리보기 · 예시 데이터입니다</div>' : '';
+      if (!d.days.length) { $main.innerHTML = h + '<section class="card"><p class="empty">아직 연습 체크 기록이 없어요.<br>연습한 날 앱에서 그날 칸을 눌러 체크해 보세요.</p></section>'; return; }
+      var first = d.days[0];
+      function cycleStart(s) { return add(s, -((dow(s) - lesDow + 7) % 7)); }
+      function countRange(a, n) { var c = 0; for (var i = 0; i < n; i++) if (set[add(a, i)]) c++; return c; }
+
+      // 이번 레슨 기간 (레슨 요일부터 7일)
+      var curStart = cycleStart(today), curN = countRange(curStart, 7);
+      // 주 평균: 처음 체크한 주와 진행 중인 주를 빼고, 끝난 주들 평균 (끝난 주가 없으면 처음 주 포함)
+      var weeks = [];
+      for (var a = cycleStart(first); a < curStart; a = add(a, 7)) weeks.push({ start: a, n: countRange(a, 7) });
+      var wUse = weeks.length > 1 ? weeks.slice(1) : weeks;
+      var wAvg = wUse.length ? (wUse.reduce(function (s, w) { return s + w.n; }, 0) / wUse.length).toFixed(1) : '—';
+      // 달별
+      var months = [];
+      var ym = first.slice(0, 7), endYm = today.slice(0, 7);
+      while (ym <= endYm) {
+        var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+        var dim = new Date(Date.UTC(y, m, 0)).getUTCDate(), from = 1, to = dim;
+        if (ym === first.slice(0, 7)) from = Number(first.slice(8));
+        if (ym === endYm) to = Number(today.slice(8));
+        var c = 0; for (var dd = from; dd <= to; dd++) if (set[ym + '-' + p2(dd)]) c++;
+        months.push({ ym: ym, y: y, m: m, dim: dim, from: from, to: to, n: c, cur: ym === endYm, firstM: ym === first.slice(0, 7) });
+        ym = m === 12 ? (y + 1) + '-01' : y + '-' + p2(m + 1);
+      }
+      var mDone = months.filter(function (x) { return !x.cur; });
+      var mUse = mDone.length > 1 ? mDone.filter(function (x) { return !x.firstM; }) : mDone;
+      var mAvg = mUse.length ? (mUse.reduce(function (s, x) { return s + x.n; }, 0) / mUse.length).toFixed(1) : '—';
+
+      h += '<section class="card"><div class="stats">' +
+        '<div class="st hi"><div class="n">' + curN + '<small>/7</small></div><div class="l">이번 레슨 기간</div></div>' +
+        '<div class="st"><div class="n">' + wAvg + (wAvg === '—' ? '' : '<small>회</small>') + '</div><div class="l">주 평균</div></div>' +
+        '<div class="st"><div class="n">' + mAvg + (mAvg === '—' ? '' : '<small>회</small>') + '</div><div class="l">월 평균</div></div></div>' +
+        '<p class="note">주 평균은 레슨 요일부터 7일씩, 월 평균은 1일~말일 기준입니다. 처음 체크한 주·달과 지금 진행 중인 주·달은 평균에서 빠집니다.</p></section>';
+
+      // 지금까지 통계 (접힘)
+      var best = weeks.concat([{ n: curN }]).reduce(function (s, w) { return Math.max(s, w.n); }, 0);
+      var full = weeks.concat([{ n: curN }]).filter(function (w) { return w.n >= WEEK_GIFT; }).length;
+      var fm = months[0], lm = months[months.length - 1];
+      h += '<details class="acc"><summary>지금까지 통계<span class="sm">' + fm.m + '월 ~ ' + lm.m + '월 · ' + months.length + '개월</span></summary><div class="acc-b">' +
+        '<div class="kv"><span>처음 체크한 날</span><b>' + first.replace(/-/g, '.') + '</b></div>' +
+        '<div class="kv"><span>총 연습일</span><b>' + d.days.length + '일</b></div>' +
+        '<div class="kv"><span>한 주 최고</span><b>' + best + '/7일</b></div>' +
+        '<div class="kv"><span>' + WEEK_GIFT + '일 이상 연습한 주</span><b>' + full + '주 / ' + (weeks.length + 1) + '주</b></div>' +
+        '<div class="mbar"><div class="t">달별 연습</div>' + months.slice().reverse().map(function (x) {
+          var span = x.to - x.from + 1;
+          return '<div class="mb' + (x.cur ? ' cur' : '') + '"><span class="m">' + (x.y !== Number(today.slice(0, 4)) ? String(x.y).slice(2) + '.' : '') + x.m + '월</span><span class="bar"><i style="width:' + (x.n / span * 100) + '%"></i></span>' +
+            '<span class="c">' + x.n + '<small>일' + (x.cur ? ' · 진행 중' : '') + '</small></span></div>';
+        }).join('') + '</div></div></details>';
+
+      // 달력: 최근 3개월 펼침, 그 이전은 버튼으로
+      var cal = months.slice().reverse().map(function (x, i) {
+        var span = x.to - x.from + 1, wa = (x.n / (span / 7)).toFixed(1), pct = Math.round(x.n / span * 100);
+        var c = '<section class="card"' + (i >= 3 ? ' data-old hidden' : '') + '><div class="mh"><h2>' + x.y + '년 ' + x.m + '월</h2>' + (x.cur ? '<span class="ing">진행 중</span>' : '') + '</div>' +
+          '<div class="ms"><div><b>' + x.n + '</b><small>일</small><span>연습한 날</span></div><div><b>' + wa + '</b><small>회</small><span>주 평균</span></div><div><b>' + pct + '</b><small>%</small><span>연습한 비율</span></div></div>' +
+          '<div class="bar1"><i style="width:' + pct + '%"></i></div><div class="cal">' + DOW.map(function (w) { return '<div class="w">' + w + '</div>'; }).join('');
+        var firstDow = dow(x.ym + '-01');
+        for (var k = 0; k < firstDow; k++) c += '<div></div>';
+        for (var dd = 1; dd <= x.dim; dd++) {
+          var s = x.ym + '-' + p2(dd), fut = s > today, pre = s < first;
+          c += '<div class="d' + (fut ? ' fut' : pre ? ' pre' : set[s] ? ' on' : '') + (!fut && !pre && dow(s) === lesDow ? ' les' : '') + (s === today ? ' today' : '') + '">' + dd + '</div>';
+        }
+        c += '</div>' + (i === 0 ? '<div class="leg"><span><i style="background:var(--accent)"></i>연습한 날</span><span><i style="box-shadow:inset 0 0 0 2px var(--ink)"></i>레슨 요일 (' + DOW[lesDow] + ')</span></div>' : '') + '</section>';
+        return c;
+      });
+      h += cal.join('');
+      if (cal.length > 3) {
+        var olds = months.slice().reverse().slice(3).map(function (x) { return x.m + '월'; });
+        h += '<button type="button" class="fold" id="fold">이전 달 보기 (' + esc(olds.length > 3 ? olds.slice(0, 3).join(' · ') + ' 외 ' + (olds.length - 3) + '개월' : olds.join(' · ')) + ') ▾</button>';
+      }
+      $main.innerHTML = '<div style="display:flex;flex-direction:column;gap:14px">' + h + '</div>';
+      var fb = document.getElementById('fold');
+      if (fb) fb.addEventListener('click', function () {
+        var hidden = $main.querySelector('[data-old][hidden]');
+        $main.querySelectorAll('[data-old]').forEach(function (el) { el.hidden = !hidden; });
+        fb.textContent = hidden ? '이전 달 접기 ▴' : fb.getAttribute('data-label');
+      });
+      if (fb) fb.setAttribute('data-label', fb.textContent);
+    }
+
+    load().then(render).catch(function (err) {
+      $main.innerHTML = '<section class="card"><p class="empty">' + esc(err.message) + '</p></section>';
+    });
+  })();
+  </script>
+</body>
+</html>

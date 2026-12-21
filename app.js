@@ -190,7 +190,7 @@
         ' aria-label="' + x.label + '요일 ' + (x.done ? '연습함' : '연습 안 함') + '"' + (x.date !== d.today ? ' disabled' : '') + '>' +
         '<span class="w">' + x.label + '</span><span class="d">' + esc(x.day) + '</span></button>';
     });
-    h += '</div></section>';
+    h += '</div><a class="plog-link" href="practice.html?k=' + encodeURIComponent(S.key || '') + (DEMO ? '&demo=1' : '') + '">연습 기록 · 통계 보기 ›</a></section>';
     // 반복연습 타이머 (별도 앱: bigbabydriver.github.io/repeat-timer) — 따로 한 칸
     h += '<section class="card timer-card"><a class="res" href="https://bigbabydriver.github.io/repeat-timer/" target="_blank" rel="noopener">' +
       '<span class="ic timer">반복</span><span class="txt"><b>반복연습 타이머</b>' +
@@ -628,6 +628,8 @@
 
   function renderTeacher() {
     var d = T.data;
+    $app.classList.toggle('wide', T.view === 'hist');
+    if (T.view === 'hist' && T.hist) { $app.innerHTML = header('<span class="pill dark">선생님</span>') + historyView(); return; }
     var list = d.students || [];
     var attended = list.filter(function (s) { return s.attended; }).length;
     var h = header('<span class="pill dark">선생님</span>') + '<div class="stack">';
@@ -771,6 +773,7 @@
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
+      '<button type="button" class="linkbtn" data-act="hist" data-key="' + esc(s.key) + '">전체 기록</button>' +
       (s.gift && s.gift.due ? '<button type="button" class="linkbtn" data-act="gift" data-key="' + esc(s.key) + '">선물 줌</button>' : '') +
       (s.link ? '<a class="linkbtn" href="' + esc(safeUrl(s.link)) + '" target="_blank" rel="noopener">학생 화면</a>' +
         '<button type="button" class="linkbtn" data-act="copy" data-link="' + esc(s.link) + '">학생 링크</button>' : '') + '</div>';
@@ -888,6 +891,132 @@
     }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
   }
 
+  /* =========================================================
+   * 선생님: 학생 전체 기록 (0회차부터 전부 보기 + 바로 고치기)
+   * 아이패드처럼 넓은 화면: 왼쪽 표 + 오른쪽 고치기 / 폰: 카드 목록 → 누르면 고치기 화면
+   * ======================================================= */
+  function isWide() { return window.innerWidth >= 820; }
+  function openHistory(key) {
+    T.view = 'hist'; T.open = null;
+    T.hist = { key: key, data: null, q: '', missing: false };
+    if (!T.sel) T.sel = {};
+    delete T.sel[key];
+    renderTeacher(); window.scrollTo(0, 0);
+    return loadHistory();
+  }
+  function loadHistory() {
+    var H = T.hist; if (!H) return;
+    return apiGet({ action: 'history', admin: T.key, k: H.key }).then(function (d) {
+      if (T.hist !== H) return;
+      H.data = d; renderTeacher();
+    }).catch(function (err) { if (T.hist === H) { H.error = err.message; renderTeacher(); } });
+  }
+  function hDate(ds, full) {
+    if (!ds) return '날짜 없음';
+    var w = ['일', '월', '화', '수', '목', '금', '토'][new Date(ds + 'T12:00:00').getDay()];
+    return (full ? ds.slice(0, 4) + '.' : '') + ds.slice(5, 7) + '.' + ds.slice(8, 10) + ' (' + w + ')';
+  }
+  function hMat(r) {
+    return '<span class="hmat"><i class="' + (r.sheets ? 'y' : '') + '">악보</i><i class="' + (r.videos ? 'y' : '') + '">영상</i><i class="' + (r.audio ? 'y' : '') + '">음원</i></span>';
+  }
+  function hFee(r) {
+    if (!r.pay) return '';
+    var fee = r.fee ? ' · ' + String(r.fee).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '';
+    return '<span class="hfee">' + Number(r.pay.slice(5, 7)) + '/' + Number(r.pay.slice(8, 10)) + fee + '</span>';
+  }
+  function hFiltered(H) {
+    var q = (H.q || '').trim().toLowerCase();
+    return (H.data.rows || []).slice().reverse().filter(function (r) {
+      if (H.missing && (r.kind !== 'session' || r.sheets || r.videos || r.audio)) return false;
+      if (!q) return true;
+      return [r.no, r.date, r.song, r.tech, r.task, r.msg].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function hGroupHead(g, H) {
+    if (!g) return '';
+    var size = H.data.passSize || 4;
+    var label = g.from === g.to ? g.from + '회' : g.from + '–' + (g.count >= size ? g.to : g.from + size - 1) + '회';
+    return '<span>' + label + '</span><span class="' + (g.paid ? 'hpaid' : 'hdue') + '">수강료 ' + (g.paid ? '납부 완료' : '납부 필요') + '</span>';
+  }
+  function historyView() {
+    var H = T.hist, d = H.data;
+    var h = '<div class="hx">';
+    h += '<div class="hx-top"><button type="button" class="hx-back" data-act="histback">← 학생 목록</button>' +
+      '<div class="hx-title"><h1>' + esc(d ? d.name : '') + ' 전체 기록</h1>' +
+      (d ? '<div class="sum">총 ' + d.total + '회' + (d.breaks ? ' · 휴강 ' + d.breaks + '회' : '') + (d.day ? ' · ' + esc(d.day) + '요일' : '') + (d.time ? ' ' + esc(d.time) : '') + '</div>' : '') +
+      '</div><button type="button" class="hx-new" data-act="histpick" data-row="new">+ 새 회차</button></div>';
+    if (H.error) return h + '<p class="empty">불러오지 못했어요: ' + esc(H.error) + '</p></div>';
+    if (!d) return h + '<p class="empty">전체 기록을 불러오는 중이에요…</p></div>';
+
+    var sel = T.sel && T.sel[H.key];
+    var wide = isWide();
+    // 폰에서 회차를 고르면 고치기 화면만
+    if (!wide && sel) return h.replace('data-act="histback">← 학생 목록', 'data-act="histlist">← 전체 기록') + histEdit() + '</div>';
+
+    h += '<div class="hx-tools"><input name="histq" placeholder="곡·과제·메모 검색" value="' + esc(H.q) + '" autocomplete="off">' +
+      '<button type="button" class="chip' + (H.missing ? ' on' : '') + '" data-act="histmissing">자료 빠진 회차</button></div>';
+    var rows = hFiltered(H);
+    var groups = {}; (d.groups || []).forEach(function (g) { groups[g.block] = g; });
+    var list = '', last = null;
+    if (!rows.length) list = '<p class="empty">해당하는 회차가 없어요.</p>';
+    if (wide) {
+      list += '<table class="htable"><thead><tr><th>회차</th><th>날짜</th><th>곡 · 테크닉</th><th>연습 과제</th><th>from 새봄</th><th>자료</th><th>수강료</th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        var gk = typeof r.block === 'number' ? r.block : (r.trial ? 't' : null);
+        if (gk !== null && gk !== last) {
+          list += '<tr class="hgrow"><td colspan="7"><div class="hgrp">' + (r.trial ? '<span>0회 · 시범 수업</span><span></span>' : hGroupHead(groups[r.block], H)) + '</div></td></tr>';
+          last = gk;
+        }
+        var on = String(sel) === String(r.row);
+        if (r.kind === 'break') {
+          list += '<tr class="hbrk' + (on ? ' sel' : '') + '" data-act="histpick" data-row="' + r.row + '"><td class="hno">—</td><td class="hdt">' + hDate(r.date, true) + '</td><td colspan="5"><span class="hbtag">휴강</span></td></tr>';
+          return;
+        }
+        list += '<tr class="' + (on ? 'sel' : '') + (r.kind === 'planned' ? ' hplan' : '') + '" data-act="histpick" data-row="' + r.row + '">' +
+          '<td class="hno">' + (r.no !== null && r.no !== '' ? esc(r.no) + '회' : '—') + (r.kind === 'planned' ? '<span class="hptag">예정</span>' : '') + '</td>' +
+          '<td class="hdt">' + hDate(r.date, true) + '</td>' +
+          '<td class="hsong"><b>' + (r.song ? esc(r.song) : '<span class="hnone">비어 있음</span>') + '</b>' + (r.tech ? '<span class="sub">' + esc(r.tech) + '</span>' : '') + '</td>' +
+          '<td>' + esc(r.task) + '</td><td class="hmsg"><span class="clamp">' + esc(r.msg) + '</span></td>' +
+          '<td class="hmt">' + hMat(r) + '</td><td>' + hFee(r) + '</td></tr>';
+      });
+      list += '</tbody></table>';
+      return h + '<div class="hsplit"><div>' + list + '</div><div class="hpanel">' + (sel ? histEdit() : '<p class="empty">왼쪽에서 회차를 누르면 여기서 고칠 수 있어요.</p>') + '</div></div></div>';
+    }
+    list += '<div class="hcards">';
+    rows.forEach(function (r) {
+      var gk = typeof r.block === 'number' ? r.block : (r.trial ? 't' : null);
+      if (gk !== null && gk !== last) {
+        list += '<div class="hgrp">' + (r.trial ? '<span>0회 · 시범 수업</span><span></span>' : hGroupHead(groups[r.block], H)) + '</div>';
+        last = gk;
+      }
+      if (r.kind === 'break') {
+        list += '<button type="button" class="hc hbrk" data-act="histpick" data-row="' + r.row + '"><div class="hh"><b>—</b><span class="d">' + hDate(r.date) + '</span><span class="r"><span class="hbtag">휴강</span></span></div></button>';
+        return;
+      }
+      list += '<button type="button" class="hc' + (r.kind === 'planned' ? ' hplan' : '') + '" data-act="histpick" data-row="' + r.row + '">' +
+        '<div class="hh"><b>' + (r.no !== null && r.no !== '' ? esc(r.no) + '회' : '—') + '</b><span class="d">' + hDate(r.date) + '</span>' + (r.kind === 'planned' ? '<span class="hptag">예정</span>' : '') +
+        '<span class="r">' + (r.pay ? '<span class="hfee">수강료</span>' : '') + hMat(r) + '</span></div>' +
+        '<div class="hs">' + (r.song ? esc(r.song) : '<span class="hnone">곡 비어 있음</span>') + (r.tech ? ' <span class="ht">· ' + esc(r.tech) + '</span>' : '') + '</div>' +
+        (r.task ? '<div class="htk"><span class="hl">과제</span>' + esc(r.task) + '</div>' : '') +
+        (r.msg ? '<div class="hm clamp"><span class="hl">from 새봄</span>' + esc(r.msg) + '</div>' : '') +
+        (r.pay ? '<div class="htk"><span class="hl">수강료</span>' + hFee(r) + '</div>' : '') + '</button>';
+    });
+    return h + list + '</div></div>';
+  }
+  // 고치기: 레슨 기록 입력 화면을 그대로 씀 (회차 목록 = 전체 기록)
+  function histEdit() {
+    var H = T.hist, rows = H.data.rows || [];
+    var s = { key: H.key, rows: rows };
+    var L = selectedRow(s);
+    var i = rows.indexOf(L);
+    var prev = i > 0 ? rows[i - 1] : null, next = i >= 0 && i < rows.length - 1 ? rows[i + 1] : null;
+    var title = L.row === 'new' ? '새 회차' : (L.kind === 'break' ? '휴강 ' + hDate(L.date) : (L.no !== null && L.no !== '' ? L.no + '회' : '회차') + ' 고치기');
+    return '<div class="hedit"><div class="hedit-h"><h2>' + esc(title) + '</h2>' + (L.date ? '<span class="small">' + hDate(L.date, true) + '</span>' : '') + '</div>' +
+      (L.row !== 'new' ? '<div class="hnav"><button type="button" class="linkbtn" data-act="histpick" data-row="' + (prev ? prev.row : '') + '"' + (prev ? '' : ' disabled') + '>‹ 이전 회차</button>' +
+        '<button type="button" class="linkbtn" data-act="histpick" data-row="' + (next ? next.row : '') + '"' + (next ? '' : ' disabled') + '>다음 회차 ›</button></div>' : '') +
+      recordForm(s) + '</div>';
+  }
+
   function doRecord(form) {
     var key = form.getAttribute('data-key');
     var f = form.elements;
@@ -906,7 +1035,14 @@
     T.busy = key; renderTeacher();
     apiPost(body).then(function (j) {
       toast(j.isBreak ? '휴강으로 저장했어요' : (j.no !== null && j.no !== undefined ? j.no + '회차에 저장했어요' : '저장했어요'));
-      T.busy = null; T.open = null; if (T.sel) delete T.sel[key];
+      T.busy = null;
+      if (T.view === 'hist' && T.hist && T.hist.key === key) {
+        // 전체 기록에서 저장: 목록을 새로 불러오고, 새 회차였으면 목록으로
+        if (row === 'new' && T.sel) delete T.sel[key];
+        loadTeacher(true);
+        return loadHistory();
+      }
+      T.open = null; if (T.sel) delete T.sel[key];
       return loadTeacher(true);
     }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
   }
@@ -959,6 +1095,17 @@
           T.busy = null; return loadTeacher(true);
         }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
         break;
+      case 'hist': openHistory(b.getAttribute('data-key')); break;
+      case 'histback': T.view = null; T.hist = null; renderTeacher(); window.scrollTo(0, 0); break;
+      case 'histlist': if (T.sel && T.hist) delete T.sel[T.hist.key]; renderTeacher(); window.scrollTo(0, 0); break;
+      case 'histmissing': T.hist.missing = !T.hist.missing; renderTeacher(); break;
+      case 'histpick':
+        var hr = b.getAttribute('data-row'); if (!hr) break;
+        if (!T.sel) T.sel = {};
+        T.sel[T.hist.key] = hr; renderTeacher();
+        if (!isWide()) window.scrollTo(0, 0);
+        else { var pn = $app.querySelector('.hpanel'); if (pn && pn.getBoundingClientRect().top < 0) pn.scrollIntoView({ block: 'start' }); }
+        break;
       case 'form': var k = b.getAttribute('data-key'); T.open = T.open === k ? null : k; renderTeacher(); break;
       case 'paytoday': var pf = b.closest('form'); pf.elements.payDate.value = todayISO(); break;
       case 'copyprev':
@@ -1003,6 +1150,14 @@
   });
 
   $app.addEventListener('input', function (e) {
+    if (e.target.name === 'histq' && T.hist) {
+      T.hist.q = e.target.value;
+      var hp = e.target.selectionStart;
+      renderTeacher();
+      var he = $app.querySelector('input[name="histq"]');
+      if (he) { he.focus(); try { he.setSelectionRange(hp, hp); } catch (er) {} }
+      return;
+    }
     if (e.target.name === 'libsearch') {
       T.libQ = e.target.value;
       var pos = e.target.selectionStart;
@@ -1030,6 +1185,14 @@
       }
       renderTeacher();
     }
+  });
+
+  // 아이패드를 돌리면(화면 폭이 바뀌면) 전체 기록 배치를 다시 그림
+  var lastWide = null;
+  window.addEventListener('resize', function () {
+    if (T.view !== 'hist') return;
+    var w = isWide(); if (w === lastWide) return; lastWide = w;
+    if (!$app.querySelector(':focus')) renderTeacher();
   });
 
   $app.addEventListener('submit', function (e) {
@@ -1175,6 +1338,29 @@
         if (q.action === 'audio') return later({ ok: true, mime: 'audio/wav', data: metronomeWav(84, 32) });
         if (q.action === 'library') return later({ ok: true, items: [{ row: 2, song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { row: 3, song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }, { row: 4, song: '산울림 - 개구장이', sheets: '', videos: '', audio: '', bpm: '', quick: '' }] });
         if (q.action === 'row') return later({ row: Number(q.row), no: Number(q.row) - 2, kind: 'session', date: '2024-03-0' + (Number(q.row) === 2 ? '2' : '9'), pay: '', fee: '', song: '예시 곡 (예전 회차)', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' });
+        if (q.action === 'history') {
+          var HR = [
+            [0, '2024-11-06', '시범 레슨', '', '코드 C·G·Am·F 운지', '기타 자세 좋아요!', '', '', '', '2024-11-06', 130000],
+            [1, '2024-11-13', '비비 - 밤양갱', '', '다운 스트로크 8비트', '오른손 힘 빼기', 's', 'v', 'a'],
+            [2, '2024-11-20', '비비 - 밤양갱', '', '코드 체인지 G→Em', '많이 늘었어요', 's', 'v', 'a'],
+            ['brk', '2024-11-27'],
+            [3, '2024-12-04', '비비 - 밤양갱', '', '코러스 스트로크', '', 's', '', 'a'],
+            [4, '2024-12-11', 'Beatles - Blackbird', '핑거스타일', '1~4마디 엄지 고정', '천천히 정확하게', 's', 'v', '', '2024-12-11', 130000],
+            [5, '2024-12-18', 'Beatles - Blackbird', '', '5~8마디', '리듬 좋아졌어요', 's', 'v', 'a'],
+            [6, '2024-12-25', 'Beatles - Blackbird', '', '전체 연결 60BPM', '', 's', '', 'a'],
+            [7, '2025-01-08', '아이유 - 밤편지', '', '인트로 아르페지오', '다음엔 브릿지!', 's', 'v', 'a'],
+            [8, '2025-01-15', '아이유 - 밤편지', '', '', '', '', '', '']
+          ];
+          var rowsH = HR.map(function (x, i) {
+            if (x[0] === 'brk') return { row: i + 2, no: null, kind: 'break', date: x[1], pay: '', fee: '', song: '', tech: '', task: '', sheets: '', videos: '', audio: '', bpm: '', quick: '', msg: '' };
+            var no = x[0];
+            return { row: i + 2, no: no, kind: 'session', date: x[1], song: x[2], tech: x[3], task: x[4], msg: x[5],
+              sheets: x[6] ? '악보 | https://example.com/s' : '', videos: x[7] ? 'https://youtu.be/x' : '', audio: x[8] ? 'https://drive.google.com/file/d/x' : '',
+              pay: x[9] || '', fee: x[10] || '', bpm: '', quick: '', trial: no === 0, block: no === 0 ? null : Math.floor((no - 1) / 4), paid: no > 0 };
+          });
+          return later({ ok: true, key: q.k, name: 'ㄱ', day: '수', time: '19:00', today: todayS, total: 8, breaks: 1, passSize: 4, rows: rowsH,
+            groups: [{ block: 0, from: 1, to: 4, paid: true, count: 4 }, { block: 1, from: 5, to: 8, paid: true, count: 4 }] });
+        }
         if (q.action === 'admin') {
           return later({ ok: true, todayLabel: (now.getMonth() + 1) + '월 ' + now.getDate() + '일 (' + '일월화수목금토'.charAt(now.getDay()) + ')',
             scope: q.scope, students: JSON.parse(JSON.stringify(teacherStudents)), events: [{ time: '16:00', name: '시범레슨 · ㄱㅁㄱ', memo: '통기타 처음' }, { time: '20:00', name: '특강 · 코드 보이싱', memo: '작업실' }], giftAlerts: [{ key: 'demo-g', name: 'ㄱ', items: ['11/23~11/29 6일 연습'] }], library: [{ song: 'Beatles - Blackbird', sheets: 'https://example.com/blackbird', videos: 'https://youtu.be/x', audio: '', bpm: 93, quick: '53' }, { song: 'Ben E King - Stand by Me', sheets: 'https://example.com/sbm', videos: '', audio: '', bpm: 118, quick: '' }] });
