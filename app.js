@@ -26,11 +26,11 @@
     del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
   var toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     $toast.textContent = msg;
     $toast.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { $toast.hidden = true; }, 2600);
+    toastTimer = setTimeout(function () { $toast.hidden = true; }, ms || 2600);
   }
   function fmtTime(s) {
     if (!isFinite(s) || s < 0) s = 0;
@@ -86,7 +86,21 @@
   var $sync = document.createElement('div');
   $sync.className = 'sync-pill'; $sync.setAttribute('role', 'status'); $sync.hidden = true;
   document.body.appendChild($sync);
-  function syncPill(text) { if (text) { $sync.textContent = text; $sync.hidden = false; } else $sync.hidden = true; }
+  var syncErr = null, syncRetry = null;
+  function syncPill(text, err, retry) {
+    syncErr = err || null; syncRetry = retry || null;
+    $sync.classList.toggle('tap', !!err);
+    if (text) { $sync.textContent = text + (err ? ' ›' : ''); $sync.hidden = false; } else $sync.hidden = true;
+  }
+  // '연결 확인 필요'를 누르면: 실제 오류 내용을 보여주고 다시 시도
+  $sync.addEventListener('click', function () {
+    if (!syncErr) return;
+    var msg = syncErr.message || String(syncErr);
+    if (/Failed to fetch|NetworkError|Load failed|network/i.test(msg)) msg = '서버에 연결하지 못했어요 (인터넷 연결 또는 Apps Script 배포 확인)';
+    else if (/JSON|Unexpected token|SyntaxError/i.test(msg)) msg = 'Apps Script 응답이 올바르지 않아요 (배포 · 권한 확인)';
+    toast('오류: ' + msg, 8000);
+    if (syncRetry) { syncPill('다시 불러오는 중…'); syncRetry(); }
+  });
 
   /* =========================================================
    * 학생 화면
@@ -120,7 +134,7 @@
       cacheSet('s_' + key, d);
       renderStudent(); syncPill('');
     }).catch(function (err) {
-      if (cached) { syncPill('지난 내용 · 연결 확인 필요'); return; }
+      if (cached) { syncPill('지난 내용 · 연결 확인 필요', err, function () { startStudent(key); }); return; }
       message('열 수 없어요', esc(err.message) + '<br>선생님께 받은 링크로 다시 열어주세요.',
         '<button class="primary" style="padding:0 24px" data-act="retry">다시 시도</button>');
     });
@@ -638,7 +652,7 @@
       if (scope !== T.scope) return;          // 그 사이 보기를 바꿨으면 무시
       T.data = d; T.stale = false; renderTeacher(); syncPill('');
     }).catch(function (err) {
-      if (cached) { syncPill('지난 내용 · 연결 확인 필요'); return; }
+      if (cached) { syncPill('지난 내용 · 연결 확인 필요', err, function () { loadTeacher(); }); return; }
       message('열 수 없어요', esc(err.message), '<button class="primary" style="padding:0 24px" data-act="retry">다시 시도</button>');
     });
   }
@@ -806,7 +820,10 @@
     if (busy) return '<button type="button" class="attend" disabled>처리 중…</button>';
     if (s.attended) return '<button type="button" class="attend on" disabled aria-pressed="true">출석 완료</button>';
     if (s.breakToday) return '<button type="button" class="attend skip on" data-act="skip" data-key="' + esc(s.key) + '" aria-pressed="true" aria-label="휴강 취소">휴강</button>';
-    return '<div class="attend-pair"><button type="button" class="attend skip" data-act="skip" data-key="' + esc(s.key) + '">휴강</button>' +
+    // 휴강은 누른 날이 아니라 그 학생의 '다음 수업일'에 적용. 오늘 수업이 아니면 날짜를 붙여 보여줌
+    var U = s.upcoming, sd = U && U.date ? U.date : '';
+    var sl = U && !U.isToday && U.label ? U.label.replace(/\s*\(.*\)/, '') + ' 휴강' : '휴강';
+    return '<div class="attend-pair"><button type="button" class="attend skip" data-act="skip" data-key="' + esc(s.key) + '" data-date="' + esc(sd) + '">' + esc(sl) + '</button>' +
       '<button type="button" class="attend" data-act="attend" data-key="' + esc(s.key) + '">출석</button></div>';
   }
 
@@ -835,6 +852,7 @@
     h += '<div class="tags">' +
       (s.pass ? '<span class="tag">레슨 진행 ' + s.pass.done + '/' + s.pass.total + '</span>' : '') +
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
+      (s.breaksAhead || []).map(function (x) { return '<button type="button" class="tag brk" data-act="skip" data-key="' + esc(s.key) + '" data-date="' + esc(x.date) + '" aria-label="' + esc(x.label) + ' 휴강 취소">' + esc(x.label) + ' 휴강 ✕</button>'; }).join('') +
       (s.hold ? '<span class="tag hold">' + (s.hold.active ? '홀드 · ' + esc(s.hold.toLabel) + ' 복귀' : esc(s.hold.fromLabel) + '부터 홀드 · ' + esc(s.hold.toLabel) + ' 복귀') + '</span>' : '') +
       (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
@@ -942,7 +960,9 @@
       '<div class="two"><label>수강료 받은 날 <span class="hint">비우면 없음</span><span class="payrow"><input name="payDate" type="date" value="' + esc(L.pay || '') + '">' +
         '<button type="button" class="linkbtn" data-act="paytoday">오늘</button></span></label>' +
       field('fee', '수강료(원)', L.fee, 'number') + '</div>' +
-      '<button type="submit" class="primary"' + (T.busy === s.key ? ' disabled' : '') + '>' + (isNew ? '새 회차로 저장' : '이 회차에 저장') + '</button></form>';
+      '<button type="submit" class="primary"' + (T.busy === s.key ? ' disabled' : '') + '>' + (isNew ? '새 회차로 저장' : '이 회차에 저장') + '</button>' +
+      (!isNew && !(L.kind === 'session' && L.done) ? '<button type="button" class="linkbtn clearrow" data-act="clearrow" data-key="' + esc(s.key) + '">' + (T.clearArm === s.key + ':' + L.row ? '한 번 더 누르면 이 줄이 비워져요' : '이 줄 비우기 (잘못 만든 줄일 때)') + '</button>' : '') +
+      '</form>';
   }
 
   // 링크 칸: 이미 있는 줄은 두고 없는 줄만 덧붙임
@@ -966,10 +986,11 @@
     if (!f.quick.value.trim() && it.quick) f.quick.value = it.quick;
   }
 
-  function doSkip(key) {
+  function doSkip(key, date) {
     T.busy = key; renderTeacher();
-    apiPost({ action: 'skip', admin: T.key, k: key }).then(function (j) {
-      toast(j.breakOn ? '오늘 수업을 휴강으로 표시했어요 (다시 누르면 취소)' : '휴강을 취소했어요');
+    apiPost({ action: 'skip', admin: T.key, k: key, date: date || '' }).then(function (j) {
+      var d = j.date && j.date !== todayISO() ? Number(j.date.slice(5, 7)) + '/' + Number(j.date.slice(8, 10)) + ' ' : '오늘 ';
+      toast(j.breakOn ? d + '수업을 휴강으로 표시했어요' : d + '휴강을 취소했어요');
       T.busy = null;
       return loadTeacher(true);
     }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
@@ -1050,6 +1071,8 @@
       if (r.kind === 'break') { r.block = last; return; }
       if (typeof r.block === 'number') { last = r.block; return; }
       if (r.kind !== 'planned') return;
+      // 회차 번호도 내용도 없는 빈 예정 줄은 묶음 계산에서 뺌
+      if ((r.no === null || r.no === '') && !r.song && !r.tech && !r.task && !r.msg && !r.sheets && !r.videos && !r.audio) return;
       var g = last !== null ? groups[last] : null;
       if (g && g.count < size) { r.block = last; g.count++; if (g.to === null || r.no > g.to) g.to = r.no; return; }
       // 새 묶음 시작 (아직 수업 전)
@@ -1214,7 +1237,7 @@
       case 'libnew': T.libEdit = 'new'; renderTeacher(); break;
       case 'libcancel': T.libEdit = null; renderTeacher(); break;
       case 'attend': doAttend(b.getAttribute('data-key')); break;
-      case 'skip': doSkip(b.getAttribute('data-key')); break;
+      case 'skip': doSkip(b.getAttribute('data-key'), b.getAttribute('data-date') || ''); break;
       case 'giftmore': var gm = b.getAttribute('data-key'); T.giftOpen = T.giftOpen === gm ? null : gm; renderTeacher(); break;
       case 'gift':
         var gk = b.getAttribute('data-key');
@@ -1225,6 +1248,15 @@
         }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
         break;
       case 'hist': openHistory(b.getAttribute('data-key')); break;
+      case 'clearrow':
+        var cf = b.closest('form'), ck = b.getAttribute('data-key'), crow = cf.getAttribute('data-row'), arm = ck + ':' + crow;
+        if (T.clearArm !== arm) { T.clearArm = arm; renderTeacher(); break; }
+        T.clearArm = null; T.busy = ck; renderTeacher();
+        apiPost({ action: 'clearrow', admin: T.key, k: ck, row: crow, expectNo: cf.getAttribute('data-no') }).then(function () {
+          toast('그 줄을 비웠어요'); T.busy = null; if (T.sel) delete T.sel[ck];
+          loadTeacher(true); if (T.view === 'hist' && T.hist && T.hist.key === ck) return loadHistory();
+        }).catch(function (err) { T.busy = null; renderTeacher(); toast(err.message); });
+        break;
       case 'noticeview': T.view = 'notice'; T.noticeEdit = null; renderTeacher(); break;
       case 'noticeedit':
         var nr = b.getAttribute('data-row');
@@ -1425,7 +1457,7 @@
       stats: { total: 108, since: '2023.01.07', years: 3 }
     };
     var teacherStudents = [
-      { key: 'demo-g', name: 'ㄱ', time: '14:00', next: 108, attended: false, practice: 2, upcoming: { label: '11/16 (월)', time: '14:00', no: 108, isToday: false },
+      { key: 'demo-g', name: 'ㄱ', time: '14:00', next: 108, attended: false, practice: 2, upcoming: { date: '2026-12-31', label: '12/31 (목)', time: '14:00', no: 108, isToday: false }, breaksAhead: params.get('brk') ? [{ date: '2026-12-24', label: '12/24 (목)' }] : [],
         pass: { done: 3, total: 4, payDue: false }, link: '?demo=1&view=student', gift: { weeks: 3, months: 0, every: 24, given: 2, due: true, pending: ['11/23~11/29 6일 연습'], all: ['10/26~11/1 6일 연습', '11/9~11/15 6일 연습', '11/23~11/29 6일 연습'] }, pdays: (function () { var o = [], t = new Date(); for (var i = 0; i < 35; i++) { if (i % 4 !== 2) { var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i); o.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2)); } } return o.sort(); })(), ptotal: 88,
         latest: { no: 107, song: '밤양갱', tech: '코러스부터', task: '핑거스타일 기본 연습 구간', sheets: '', videos: '', audio: '', bpm: 84, quick: '60,72' },
         rows: [
