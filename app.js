@@ -266,7 +266,7 @@
         '<span class="big">' + p.done + '<small> / ' + p.total + '</small></span></div><div class="bars">';
       for (var i = 0; i < p.total; i++) h += '<i class="' + (i < p.done ? 'on' : '') + '"></i>';
       h += '</div><div class="card-head small"><span>' + p.from + '–' + p.to + '회차</span>' +
-        (p.payDue ? '<span class="due">' + (p.done >= p.total ? '수강료' : '수강료 납부 필요') + '</span>' : '<span>수강료 납부완료 · ' + esc(p.paidLabel) + '</span>') +
+        (p.payDue ? '<span class="due">' + '수강료 미납' + '</span>' : '<span>수강료 납부완료 · ' + esc(p.paidLabel) + '</span>') +
         '</div></section>';
     }
     return h + '</div>';
@@ -854,7 +854,7 @@
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
       (s.breaksAhead || []).map(function (x) { return '<button type="button" class="tag brk" data-act="skip" data-key="' + esc(s.key) + '" data-date="' + esc(x.date) + '" aria-label="' + esc(x.label) + ' 휴강 취소">' + esc(x.label) + ' 휴강 ✕</button>'; }).join('') +
       (s.hold ? '<span class="tag hold">' + (s.hold.active ? '홀드 · ' + esc(s.hold.toLabel) + ' 복귀' : esc(s.hold.fromLabel) + '부터 홀드 · ' + esc(s.hold.toLabel) + ' 복귀') + '</span>' : '') +
-      (s.pass && s.pass.payDue ? '<span class="due">' + (s.pass.done >= s.pass.total ? '수강료' : '수강료 납부 필요') + '</span>' : '') + '</div>';
+      (s.pass && s.pass.payDue ? '<span class="due">' + '수강료 미납' + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
       '<button type="button" class="linkbtn" data-act="hist" data-key="' + esc(s.key) + '">전체 기록</button>' +
       '<button type="button" class="linkbtn" data-act="holdopen" data-key="' + esc(s.key) + '">' + '홀드' + '</button>' +
@@ -1051,7 +1051,7 @@
     var size = H.data.passSize || 4;
     var label = g.from === g.to ? g.from + '회' : g.from + '–' + (g.count >= size ? g.to : g.from + size - 1) + '회';
     var pay = g.pay ? ' · ' + [g.pay.md, g.pay.fee].filter(Boolean).join(' ') : '';
-    return '<span>' + label + '</span><span class="' + (g.paid ? 'hpaid' : 'hdue') + '">수강료 ' + (g.paid ? '납부 완료' + pay : (g.planned ? '받을 차례' : '납부 필요')) + '</span>';
+    return '<span>' + label + '</span><span class="' + (g.paid ? 'hpaid' : 'hdue') + '">수강료 ' + (g.paid ? '납부 완료' + pay : (g.planned ? '받을 차례' : '미납')) + '</span>';
   }
   // 4회 묶음 색: 묶음마다 바탕을 번갈아 칠하고, 묶음 첫 회차(수강료 받는 회차)는 노란색. 아직 안 냈으면 붉은색
   function hBlockCls(r, groups) {
