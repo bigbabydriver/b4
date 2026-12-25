@@ -266,7 +266,7 @@
         '<span class="big">' + p.done + '<small> / ' + p.total + '</small></span></div><div class="bars">';
       for (var i = 0; i < p.total; i++) h += '<i class="' + (i < p.done ? 'on' : '') + '"></i>';
       h += '</div><div class="card-head small"><span>' + p.from + '–' + p.to + '회차</span>' +
-        (p.payDue && !p.paidLabel ? '<span class="due">수강료 미납</span>' : '<span>수강료 납부완료 · ' + esc(p.paidLabel) + '</span>') +
+        (p.payDue && !p.paidLabel ? '<span class="due">' + (p.done >= 2 ? '수강료 미납' : '수강료') + '</span>' : '<span>수강료 납부완료 · ' + esc(p.paidLabel) + '</span>') +
         '</div></section>';
     }
     return h + '</div>';
@@ -811,7 +811,7 @@
   function nextLine(s) {
     var U = s.upcoming;
     if (!U) return [s.time, s.next ? s.next + '회차' : ''].filter(Boolean).join(' · ');
-    return ['다음 ' + (U.isToday ? '오늘 ' : '') + U.label, U.time, (U.no !== null && U.no !== undefined) ? U.no + '회차' : '']
+    return [(U.isToday ? '오늘 ' : '다음 ') + U.label, U.time, (U.no !== null && U.no !== undefined) ? U.no + '회차' : '']
       .filter(Boolean).join(' · ');
   }
 
@@ -822,7 +822,8 @@
     if (s.breakToday) return '<button type="button" class="attend skip on" data-act="skip" data-key="' + esc(s.key) + '" aria-pressed="true" aria-label="휴강 취소">휴강</button>';
     // 휴강은 누른 날이 아니라 그 학생의 '다음 수업일'에 적용. 오늘 수업이 아니면 날짜를 붙여 보여줌
     var U = s.upcoming, sd = U && U.date ? U.date : '';
-    var sl = U && !U.isToday && U.label ? U.label.replace(/\s*\(.*\)/, '') + ' 휴강' : '휴강';
+    if (T.scope === 'all' && !(U && U.isToday)) return '';   // 전체 학생 탭: 오늘 수업이 아닌 학생은 버튼 없음 (출석·휴강은 레슨 기록에서)
+    var sl = '휴강';   // 누르면 다음 수업일이 휴강 (날짜는 알림으로 안내)
     return '<div class="attend-pair"><button type="button" class="attend skip" data-act="skip" data-key="' + esc(s.key) + '" data-date="' + esc(sd) + '">' + esc(sl) + '</button>' +
       '<button type="button" class="attend" data-act="attend" data-key="' + esc(s.key) + '">출석</button></div>';
   }
@@ -854,7 +855,7 @@
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
       (s.breaksAhead || []).map(function (x) { return '<button type="button" class="tag brk" data-act="skip" data-key="' + esc(s.key) + '" data-date="' + esc(x.date) + '" aria-label="' + esc(x.label) + ' 휴강 취소">' + esc(x.label) + ' 휴강 ✕</button>'; }).join('') +
       (s.hold ? '<span class="tag hold">' + (s.hold.active ? '홀드 · ' + esc(s.hold.toLabel) + ' 복귀' : esc(s.hold.fromLabel) + '부터 홀드 · ' + esc(s.hold.toLabel) + ' 복귀') + '</span>' : '') +
-      (s.pass && s.pass.payDue && !s.pass.paidLabel ? '<span class="due">수강료 미납</span>' : '') + '</div>';
+      (s.pass && s.pass.payDue && !s.pass.paidLabel ? '<span class="due">' + (s.pass.done >= 2 ? '수강료 미납' : '수강료') + '</span>' : '') + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
       '<button type="button" class="linkbtn" data-act="hist" data-key="' + esc(s.key) + '">전체 기록</button>' +
       '<button type="button" class="linkbtn" data-act="holdopen" data-key="' + esc(s.key) + '">' + '홀드' + '</button>' +
