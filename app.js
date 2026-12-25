@@ -855,7 +855,8 @@
       (s.gift && s.gift.due ? '<span class="due gift">🎁 랜덤 선물 차례 (' + (s.gift.pending ? s.gift.pending.length : s.gift.weeks + s.gift.months - s.gift.given) + '개)</span>' : '') +
       (s.breaksAhead || []).map(function (x) { return '<button type="button" class="tag brk" data-act="skip" data-key="' + esc(s.key) + '" data-date="' + esc(x.date) + '" aria-label="' + esc(x.label) + ' 휴강 취소">' + esc(x.label) + ' 휴강 ✕</button>'; }).join('') +
       (s.hold ? '<span class="tag hold">' + (s.hold.active ? '홀드 · ' + esc(s.hold.toLabel) + ' 복귀' : esc(s.hold.fromLabel) + '부터 홀드 · ' + esc(s.hold.toLabel) + ' 복귀') + '</span>' : '') +
-      (s.pass && s.pass.payDue && !s.pass.paidLabel ? '<span class="due">' + (s.pass.done >= 2 ? '수강료 미납' : '수강료') + '</span>' : '') + '</div>';
+      (s.pass && s.pass.payDue && !s.pass.paidLabel ? '<span class="due">' + (s.pass.done >= 2 ? '수강료 미납' : '수강료') + '</span>'
+        : (T.scope === 'all' && s.pass && s.pass.payDue && s.pass.done >= s.pass.total ? '<span class="due">수강료</span>' : ''))   // 전체 학생 탭: 4/4면 다음 수강료 알림 + '</div>';
     h += '<div class="links"><button type="button" class="linkbtn" data-act="form" data-key="' + esc(s.key) + '">' + (T.open === s.key ? '닫기' : '레슨 기록') + '</button>' +
       '<button type="button" class="linkbtn" data-act="hist" data-key="' + esc(s.key) + '">전체 기록</button>' +
       '<button type="button" class="linkbtn" data-act="holdopen" data-key="' + esc(s.key) + '">' + '홀드' + '</button>' +
